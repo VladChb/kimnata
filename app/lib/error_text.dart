@@ -20,6 +20,8 @@ String errorText(String code) => switch (code) {
   'key_press_failed' => 'не вдалося натиснути клавішу',
   'xdotool_missing' => 'на ПК не встановлено xdotool',
   'wayland_unsupported' =>
-    'у сеансі Wayland слайди не гортаються, увійдіть у сеанс X11',
+    'у сеансі Wayland слайдами керувати не можна, увійдіть у сеанс X11',
+  'playerctl_missing' => 'на ПК не встановлено playerctl',
+  'media_failed' => 'на ПК немає програми, яка зараз грає',
   _ => code,
 };

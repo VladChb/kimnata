@@ -35,6 +35,7 @@ fi
 check "Flutter" flutter "встановити ту саму версію, що й у Windows (docs/PROGRESS.md)"
 check "Git" git "sudo apt install git"
 check "xdotool" xdotool "sudo apt install xdotool"
+check "playerctl" playerctl "sudo apt install playerctl"
 check "xdg-open" xdg-open "sudo apt install xdg-utils"
 check "LibreOffice" libreoffice "sudo apt install libreoffice-impress"
 check "clang" clang++ "sudo apt install clang"

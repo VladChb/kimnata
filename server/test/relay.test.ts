@@ -6,7 +6,7 @@ import { io, type Socket } from "socket.io-client";
 import { ids, SEEN_AT, startRelay } from "./helpers/relay-server.ts";
 
 const TIMEOUT_MS = 200;
-const next = { type: "slides", direction: "next" };
+const next = { type: "slides", command: "next" };
 
 let relay: Awaited<ReturnType<typeof startRelay>>;
 let clients: Socket[];
@@ -87,7 +87,9 @@ test("сервер відхиляє недозволені дії та не пе
     { type: "open_url", url: "file:///C:/Windows/System32/calc.exe" },
     { type: "open_url", url: "javascript:alert(1)" },
     { type: "open_url", url: "не адреса" },
-    { type: "slides", direction: "sideways" },
+    { type: "slides", command: "sideways" },
+    { type: "media", command: "stop" },
+    { type: "media" },
     { ...next, extra: 1 },
   ];
   for (const action of badActions) {
@@ -100,6 +102,20 @@ test("сервер відхиляє недозволені дії та не пе
   assert.deepEqual(await send(controller, "command:execute", { commandId: randomUUID(), deviceId, action }), { ok: true });
   await last;
   assert.equal(received, 1);
+});
+
+test("чорний екран і керування музикою доходять до ПК", async () => {
+  const { pc, controller, deviceId } = await connectPair();
+  for (const action of [
+    { type: "slides", command: "black" },
+    { type: "media", command: "play_pause" },
+    { type: "media", command: "next" },
+    { type: "media", command: "previous" },
+  ]) {
+    const received = receive(pc, "command:execute");
+    assert.deepEqual(await send(controller, "command:execute", { commandId: randomUUID(), deviceId, action }), { ok: true });
+    assert.deepEqual((await received).action, action);
+  }
 });
 
 test("ПК не може надсилати команди, а пульт не може звітувати за ПК", async () => {

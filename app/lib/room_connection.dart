@@ -208,8 +208,10 @@ class RoomConnection extends ChangeNotifier {
       switch (action) {
         case OpenUrlAction(:final url):
           await controller.openUrl(url);
-        case SlidesAction(:final direction):
-          await controller.turnSlide(direction);
+        case SlidesAction(:final command):
+          await controller.controlSlides(command);
+        case MediaAction(:final command):
+          await controller.controlMedia(command);
         case null:
           return 'invalid_action';
       }

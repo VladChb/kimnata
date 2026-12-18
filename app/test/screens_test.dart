@@ -14,7 +14,10 @@ class _FakeController implements SystemController {
   Future<void> openUrl(Uri url) async {}
 
   @override
-  Future<void> turnSlide(SlideDirection direction) async {}
+  Future<void> controlSlides(SlideCommand command) async {}
+
+  @override
+  Future<void> controlMedia(MediaCommand command) async {}
 }
 
 void main() {

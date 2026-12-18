@@ -73,6 +73,24 @@ describe("доступ до Socket.IO", { skip }, () => {
     return data;
   }
 
+  interface ListedDevice {
+    name: string;
+    online: boolean;
+  }
+
+  // Чекає на потрібний список. Перед ним може прийти проміжний:
+  // час підключення ПК записується в базу у фоні.
+  function receiveDevices(controller: Socket, isExpected: (devices: ListedDevice[]) => boolean) {
+    return new Promise<ListedDevice[]>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("потрібний список не надійшов")), 2000);
+      controller.on("device:status", ({ devices }: { devices: ListedDevice[] }) => {
+        if (!isExpected(devices)) return;
+        clearTimeout(timer);
+        resolve(devices);
+      });
+    });
+  }
+
   async function assertRejected(auth: object) {
     const client = connect(auth);
     assert.equal((await receive(client, "connect_error")).message, "unauthorized");
@@ -110,7 +128,7 @@ describe("доступ до Socket.IO", { skip }, () => {
 
     const stranger = connect({ token: await addOwner() });
     assert.deepEqual(await receive(stranger, "device:status"), { devices: [] });
-    const action = { type: "slides", direction: "next" };
+    const action = { type: "slides", command: "next" };
     const command = { commandId: randomUUID(), deviceId, action };
     const reply = await stranger.timeout(2000).emitWithAck("command:execute", command);
     assert.deepEqual(reply, { ok: false, error: "device_offline" });
@@ -186,13 +204,11 @@ describe("доступ до Socket.IO", { skip }, () => {
     await receive(controller, "device:status");
 
     const info = receive(pc, "device:info");
-    const status = receive(controller, "device:status");
+    const status = receiveDevices(controller, ([device]) => device?.name === "Домашній ПК");
     const reply = await change("PATCH", deviceId, token, { name: "  Домашній ПК " });
     assert.deepEqual(reply.json(), { id: deviceId, name: "Домашній ПК" });
     assert.equal((await info).name, "Домашній ПК");
-    const { devices } = await status;
-    assert.equal(devices[0].name, "Домашній ПК");
-    assert.equal(devices[0].online, true);
+    assert.equal((await status)[0]?.online, true);
   });
 
   test("видалений ПК від'єднується, зникає зі списку, а його ключ не діє", async () => {
@@ -205,11 +221,11 @@ describe("доступ до Socket.IO", { skip }, () => {
 
     const removed = receive(pc, "device:removed");
     const closed = receive(pc, "disconnect");
-    const status = receive(controller, "device:status");
+    const status = receiveDevices(controller, (devices) => devices.length === 0);
     assert.equal((await change("DELETE", deviceId, token)).statusCode, 204);
     await removed;
     assert.equal(await closed, "io server disconnect");
-    assert.deepEqual(await status, { devices: [] });
+    await status;
     await assertRejected({ deviceKey });
     assert.equal((await change("DELETE", deviceId, token)).statusCode, 404);
   });

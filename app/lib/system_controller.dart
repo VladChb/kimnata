@@ -6,7 +6,9 @@ import 'device_action.dart';
 abstract interface class SystemController {
   Future<void> openUrl(Uri url);
 
-  Future<void> turnSlide(SlideDirection direction);
+  Future<void> controlSlides(SlideCommand command);
+
+  Future<void> controlMedia(MediaCommand command);
 }
 
 class SystemActionException implements Exception {

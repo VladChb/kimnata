@@ -10,7 +10,11 @@ export const actionSchema = z.discriminatedUnion("type", [
   }),
   z.strictObject({
     type: z.literal("slides"),
-    direction: z.enum(["next", "previous"]),
+    command: z.enum(["next", "previous", "black"]),
+  }),
+  z.strictObject({
+    type: z.literal("media"),
+    command: z.enum(["play_pause", "next", "previous"]),
   }),
 ]);
 

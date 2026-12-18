@@ -20,8 +20,12 @@ class FakeSystemController implements SystemController {
   }
 
   @override
-  Future<void> turnSlide(SlideDirection direction) async =>
-      calls.add(direction.name);
+  Future<void> controlSlides(SlideCommand command) async =>
+      calls.add(command.name);
+
+  @override
+  Future<void> controlMedia(MediaCommand command) async =>
+      calls.add('media ${command.code}');
 }
 
 const port = 3918;
@@ -87,7 +91,7 @@ void main() {
 
   test('команди проходять через сервер до ПК, а результат назад', () async {
     final id = remote.pcs.single.deviceId;
-    await remote.sendAction(id, const SlidesAction(SlideDirection.next));
+    await remote.sendAction(id, const SlidesAction(SlideCommand.next));
     await waitUntil(remote, () => remote.message == 'ПК виконав команду');
     await remote.sendAction(
       id,
@@ -154,6 +158,13 @@ void main() {
     await waitUntil(remote, () => remote.pcs.single.isOnline);
   });
 
+  test('команда для музики доходить до системи ПК', () async {
+    final id = remote.pcs.single.deviceId;
+    await remote.sendAction(id, const MediaAction(MediaCommand.playPause));
+    await waitUntil(remote, () => remote.message == 'ПК виконав команду');
+    expect(system.calls, ['media play_pause']);
+  });
+
   test('ПК дізнається свою назву з бази', () async {
     final name = Completer<String>();
     pc.dispose();
@@ -178,7 +189,7 @@ void main() {
       Uri.parse('http://127.0.0.1:$port/send'),
       body: jsonEncode({
         'commandId': commandId,
-        'action': {'type': 'slides', 'direction': 'next'},
+        'action': {'type': 'slides', 'command': 'next'},
         'expiresAt': DateTime.now().add(timeLeft).millisecondsSinceEpoch,
       }),
     );
@@ -207,7 +218,7 @@ void main() {
     await waitUntil(stranger, () => stranger.isOnline);
     await stranger.sendAction(
       remote.pcs.single.deviceId,
-      const SlidesAction(SlideDirection.next),
+      const SlidesAction(SlideCommand.next),
     );
     expect(stranger.pcs, isEmpty);
     expect(stranger.message, 'Помилка: ПК не підключений');
@@ -228,14 +239,14 @@ void main() {
     final id = remote.pcs.single.deviceId;
     server.kill();
     await waitUntil(remote, () => !remote.isOnline);
-    await remote.sendAction(id, const SlidesAction(SlideDirection.next));
+    await remote.sendAction(id, const SlidesAction(SlideCommand.next));
     expect(remote.message, "Немає з'єднання");
 
     server = await startServer();
     await waitUntil(remote, () => remote.pcs.any((pc) => pc.isOnline));
     await remote.sendAction(
       remote.pcs.single.deviceId,
-      const SlidesAction(SlideDirection.previous),
+      const SlidesAction(SlideCommand.previous),
     );
     await waitUntil(pc, () => system.calls.isNotEmpty);
     expect(system.calls, ['previous']);

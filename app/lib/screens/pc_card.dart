@@ -1,0 +1,108 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../device_action.dart';
+import '../last_seen_text.dart';
+import '../room_connection.dart';
+
+/// Один ПК на пульті: назва, статус і кнопки команд.
+class PcCard extends StatelessWidget {
+  const PcCard({
+    super.key,
+    required this.pc,
+    required this.onAction,
+    required this.onOpenSite,
+    required this.onRename,
+    required this.onRemove,
+  });
+
+  final RemotePc pc;
+  final ValueChanged<DeviceAction> onAction;
+  final VoidCallback onOpenSite;
+  final VoidCallback onRename;
+  final VoidCallback onRemove;
+
+  /// Кнопка без дії (null) стає сірою, тому офлайн-ПК команд не отримує.
+  VoidCallback? _send(DeviceAction action) =>
+      pc.isOnline ? () => onAction(action) : null;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 16,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                pc.name,
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+            ),
+            IconButton(
+              tooltip: 'Перейменувати',
+              onPressed: onRename,
+              icon: const Icon(Icons.edit),
+            ),
+            IconButton(
+              tooltip: 'Видалити',
+              onPressed: onRemove,
+              icon: const Icon(Icons.delete),
+            ),
+          ],
+        ),
+        Text(
+          pc.isOnline ? 'онлайн' : lastSeenText(pc.lastSeenAt, DateTime.now()),
+        ),
+        FilledButton(
+          onPressed: pc.isOnline ? onOpenSite : null,
+          child: const Text('Відкрити сайт'),
+        ),
+        Row(
+          spacing: 16,
+          children: [
+            for (final (label, command) in [
+              ('Назад', SlideCommand.previous),
+              ('Вперед', SlideCommand.next),
+            ])
+              Expanded(
+                child: FilledButton(
+                  onPressed: _send(SlidesAction(command)),
+                  child: Text(label),
+                ),
+              ),
+          ],
+        ),
+        FilledButton(
+          onPressed: _send(const SlidesAction(SlideCommand.black)),
+          child: const Text('Чорний екран'),
+        ),
+        Text(
+          'Натискайте лише під час показу слайдів: поза ним на ПК '
+          'надрукується літера «b».',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          spacing: 16,
+          children: [
+            for (final (label, icon, command) in [
+              ('Попередній трек', Icons.skip_previous, MediaCommand.previous),
+              (
+                'Пауза або відтворення',
+                Icons.play_arrow,
+                MediaCommand.playPause,
+              ),
+              ('Наступний трек', Icons.skip_next, MediaCommand.next),
+            ])
+              IconButton.filled(
+                tooltip: label,
+                onPressed: _send(MediaAction(command)),
+                icon: Icon(icon),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}

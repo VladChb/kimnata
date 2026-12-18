@@ -49,7 +49,8 @@
 | `type` | Поля |
 |---|---|
 | `open_url` | `url`, лише `http` або `https`, до 2048 символів |
-| `slides` | `direction`: `next` або `previous` |
+| `slides` | `command`: `next`, `previous` або `black` (чорний екран, повтор повертає слайд) |
+| `media` | `command`: `play_pause`, `next` або `previous` |
 
 Інші типи та зайві поля сервер відхиляє. ПК перевіряє команду ще раз.
 

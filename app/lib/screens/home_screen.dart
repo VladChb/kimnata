@@ -6,10 +6,10 @@ import '../account.dart';
 import '../api_client.dart';
 import '../device_action.dart';
 import '../error_text.dart';
-import '../last_seen_text.dart';
 import '../room_connection.dart';
 import 'add_device_screen.dart';
 import 'device_dialogs.dart';
+import 'pc_card.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -176,54 +176,13 @@ class _HomeScreenState extends State<HomeScreen> {
         'Ще немає пристроїв. Поверніться й натисніть «Додати пристрій»',
         textAlign: TextAlign.center,
       ),
-    for (final pc in connection.pcs) ...[
-      Row(
-        children: [
-          Expanded(
-            child: Text(pc.name, style: Theme.of(context).textTheme.titleLarge),
-          ),
-          IconButton(
-            tooltip: 'Перейменувати',
-            onPressed: () => _rename(pc),
-            icon: const Icon(Icons.edit),
-          ),
-          IconButton(
-            tooltip: 'Видалити',
-            onPressed: () => _remove(pc),
-            icon: const Icon(Icons.delete),
-          ),
-        ],
+    for (final pc in connection.pcs)
+      PcCard(
+        pc: pc,
+        onAction: (action) => connection.sendAction(pc.deviceId, action),
+        onOpenSite: () => _openSite(connection, pc.deviceId),
+        onRename: () => _rename(pc),
+        onRemove: () => _remove(pc),
       ),
-      Text(
-        pc.isOnline ? 'онлайн' : lastSeenText(pc.lastSeenAt, DateTime.now()),
-      ),
-      FilledButton(
-        // Кнопка без дії (null) стає сірою.
-        onPressed: pc.isOnline
-            ? () => _openSite(connection, pc.deviceId)
-            : null,
-        child: const Text('Відкрити сайт'),
-      ),
-      Row(
-        spacing: 16,
-        children: [
-          for (final (label, direction) in [
-            ('Назад', SlideDirection.previous),
-            ('Вперед', SlideDirection.next),
-          ])
-            Expanded(
-              child: FilledButton(
-                onPressed: pc.isOnline
-                    ? () => connection.sendAction(
-                        pc.deviceId,
-                        SlidesAction(direction),
-                      )
-                    : null,
-                child: Text(label),
-              ),
-            ),
-        ],
-      ),
-    ],
   ];
 }

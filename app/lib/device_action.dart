@@ -10,10 +10,17 @@ sealed class DeviceAction {
     switch (json) {
       case {'type': 'open_url', 'url': final String url} when json.length == 2:
         return OpenUrlAction.tryCreate(url);
-      case {'type': 'slides', 'direction': 'next'} when json.length == 2:
-        return const SlidesAction(SlideDirection.next);
-      case {'type': 'slides', 'direction': 'previous'} when json.length == 2:
-        return const SlidesAction(SlideDirection.previous);
+      case {'type': 'slides', 'command': final String code}
+          when json.length == 2:
+        // asNameMap() дає словник «назва → значення enum».
+        final command = SlideCommand.values.asNameMap()[code];
+        return command == null ? null : SlidesAction(command);
+      case {'type': 'media', 'command': final String code}
+          when json.length == 2:
+        for (final command in MediaCommand.values) {
+          if (command.code == code) return MediaAction(command);
+        }
+        return null;
       default:
         return null;
     }
@@ -36,16 +43,34 @@ class OpenUrlAction extends DeviceAction {
   Map<String, Object> toJson() => {'type': 'open_url', 'url': url.toString()};
 }
 
-enum SlideDirection { next, previous }
+/// [black] робить екран чорним, а повторна команда повертає слайд.
+enum SlideCommand { next, previous, black }
 
 class SlidesAction extends DeviceAction {
-  const SlidesAction(this.direction);
+  const SlidesAction(this.command);
 
-  final SlideDirection direction;
+  final SlideCommand command;
 
   @override
-  Map<String, Object> toJson() => {
-    'type': 'slides',
-    'direction': direction.name,
-  };
+  Map<String, Object> toJson() => {'type': 'slides', 'command': command.name};
+}
+
+enum MediaCommand {
+  playPause('play_pause'),
+  next('next'),
+  previous('previous');
+
+  const MediaCommand(this.code);
+
+  /// Назва команди в протоколі.
+  final String code;
+}
+
+class MediaAction extends DeviceAction {
+  const MediaAction(this.command);
+
+  final MediaCommand command;
+
+  @override
+  Map<String, Object> toJson() => {'type': 'media', 'command': command.code};
 }

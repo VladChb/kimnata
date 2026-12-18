@@ -28,10 +28,33 @@ class WindowsSystemController implements SystemController {
   }
 
   @override
-  Future<void> turnSlide(SlideDirection direction) async {
-    // Page Down і Page Up гортають слайди в PowerPoint та Impress.
-    final key = direction == SlideDirection.next ? VK_NEXT : VK_PRIOR;
+  Future<void> controlSlides(SlideCommand command) async {
+    switch (command) {
+      // Page Down і Page Up гортають слайди в PowerPoint та Impress.
+      case SlideCommand.next:
+        _pressKey(VK_NEXT, isExtended: true);
+      case SlideCommand.previous:
+        _pressKey(VK_PRIOR, isExtended: true);
+      // B ховає слайд, друге натискання його повертає.
+      case SlideCommand.black:
+        _pressKey(VK_B, isExtended: false);
+    }
+  }
 
+  @override
+  Future<void> controlMedia(MediaCommand command) async {
+    // Ці клавіші Windows сама передає програмі, яка зараз грає.
+    final key = switch (command) {
+      MediaCommand.playPause => VK_MEDIA_PLAY_PAUSE,
+      MediaCommand.next => VK_MEDIA_NEXT_TRACK,
+      MediaCommand.previous => VK_MEDIA_PREV_TRACK,
+    };
+    _pressKey(key, isExtended: true);
+  }
+
+  /// [isExtended] — клавіша з додаткового блоку: навігація або мультимедіа.
+  void _pressKey(VIRTUAL_KEY key, {required bool isExtended}) {
+    final flags = isExtended ? KEYEVENTF_EXTENDEDKEY : KEYBD_EVENT_FLAGS(0);
     using((arena) {
       // Натискання складається з двох подій: клавішу натиснули й відпустили.
       final inputs = arena<INPUT>(2);
@@ -39,9 +62,7 @@ class WindowsSystemController implements SystemController {
         final input = inputs[i];
         input.type = INPUT_KEYBOARD;
         input.Anonymous.ki.wVk = key;
-        input.Anonymous.ki.dwFlags = i == 0
-            ? KEYEVENTF_EXTENDEDKEY
-            : KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP;
+        input.Anonymous.ki.dwFlags = i == 0 ? flags : flags | KEYEVENTF_KEYUP;
       }
       final sent = SendInput(2, inputs, sizeOf<INPUT>()).value;
       if (sent != 2) throw const SystemActionException('key_press_failed');

@@ -39,18 +39,39 @@ class LinuxSystemController implements SystemController {
   }
 
   @override
-  Future<void> turnSlide(SlideDirection direction) async {
+  Future<void> controlSlides(SlideCommand command) async {
     // Wayland не дозволяє одній програмі натискати клавіші в іншій.
     if (_sessionType == 'wayland') {
       throw const SystemActionException('wayland_unsupported');
     }
     // Next і Prior — це назви клавіш Page Down і Page Up в X11.
-    final key = direction == SlideDirection.next ? 'Next' : 'Prior';
+    final key = switch (command) {
+      SlideCommand.next => 'Next',
+      SlideCommand.previous => 'Prior',
+      SlideCommand.black => 'b',
+    };
     try {
       final exitCode = await run('xdotool', ['key', key]);
       if (exitCode != 0) throw const SystemActionException('key_press_failed');
     } on ProcessException {
       throw const SystemActionException('xdotool_missing');
+    }
+  }
+
+  @override
+  Future<void> controlMedia(MediaCommand command) async {
+    // playerctl звертається до програвача напряму, без клавіш,
+    // тому працює і в X11, і у Wayland.
+    final argument = switch (command) {
+      MediaCommand.playPause => 'play-pause',
+      MediaCommand.next => 'next',
+      MediaCommand.previous => 'previous',
+    };
+    try {
+      final exitCode = await run('playerctl', [argument]);
+      if (exitCode != 0) throw const SystemActionException('media_failed');
+    } on ProcessException {
+      throw const SystemActionException('playerctl_missing');
     }
   }
 }
