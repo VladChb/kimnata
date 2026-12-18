@@ -10,6 +10,7 @@ import '../room_connection.dart';
 import 'add_device_screen.dart';
 import 'device_dialogs.dart';
 import 'pc_card.dart';
+import 'templates_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -36,11 +37,13 @@ class _HomeScreenState extends State<HomeScreen> {
   RoomConnection? _connection;
   String? _error;
 
+  RoomConnection _createConnection() => RoomConnection.controller(
+    serverUrl: widget.session.serverUrl,
+    token: widget.session.token,
+  )..connect();
+
   void _connect() {
-    final connection = RoomConnection.controller(
-      serverUrl: widget.session.serverUrl,
-      token: widget.session.token,
-    )..connect();
+    final connection = _createConnection();
     setState(() {
       _error = null;
       _connection = connection;
@@ -60,9 +63,27 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  Future<void> _openTemplates() async {
+    // З'єднання потрібне, щоб показати ПК та їхні програми.
+    final connection = _createConnection();
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => TemplatesScreen(
+          api: widget.api,
+          session: widget.session,
+          connection: connection,
+        ),
+      ),
+    );
+    connection.dispose();
+  }
+
   void _disconnect() {
     final connection = _connection;
-    setState(() => _connection = null);
+    setState(() {
+      _error = null;
+      _connection = null;
+    });
     connection?.dispose();
   }
 
@@ -108,42 +129,54 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final connection = _connection;
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Кімната'),
-        actions: [
-          TextButton(onPressed: widget.onLogout, child: const Text('Вийти')),
-        ],
-      ),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(24),
-          children: [
-            if (connection == null)
-              ..._buildStart()
-            else
-              // Перемальовує вміст після кожного notifyListeners().
-              ListenableBuilder(
-                listenable: connection,
-                builder: (context, _) => Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 16,
-                  children: [
-                    Text(connection.message, textAlign: TextAlign.center),
-                    ..._buildRemote(connection),
-                    OutlinedButton(
-                      onPressed: _disconnect,
-                      child: const Text('Відключитися'),
-                    ),
-                  ],
+    return PopScope(
+      // Пульт — не окремий екран, тому кнопку «назад» обробляємо самі:
+      // вона повертає в меню, а не закриває застосунок.
+      canPop: connection == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _disconnect();
+      },
+      child: Scaffold(
+        appBar: connection == null
+            ? AppBar(
+                title: const Text('Кімната'),
+                actions: [
+                  TextButton(
+                    onPressed: widget.onLogout,
+                    child: const Text('Вийти'),
+                  ),
+                ],
+              )
+            : AppBar(
+                leading: BackButton(onPressed: _disconnect),
+                title: const Text('Пульт'),
+              ),
+        body: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.all(24),
+            children: [
+              if (connection == null)
+                ..._buildStart()
+              else
+                // Перемальовує вміст після кожного notifyListeners().
+                ListenableBuilder(
+                  listenable: connection,
+                  builder: (context, _) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 16,
+                    children: [
+                      Text(connection.message, textAlign: TextAlign.center),
+                      ..._buildRemote(connection),
+                    ],
+                  ),
                 ),
-              ),
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 16),
-                child: Text(_error!, textAlign: TextAlign.center),
-              ),
-          ],
+              if (_error != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 16),
+                  child: Text(_error!, textAlign: TextAlign.center),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -153,6 +186,8 @@ class _HomeScreenState extends State<HomeScreen> {
     Text(widget.session.email, textAlign: TextAlign.center),
     const SizedBox(height: 24),
     FilledButton(onPressed: _connect, child: const Text('Пульт')),
+    const SizedBox(height: 16),
+    OutlinedButton(onPressed: _openTemplates, child: const Text('Шаблони')),
     const SizedBox(height: 16),
     OutlinedButton(onPressed: _addDevice, child: const Text('Додати пристрій')),
     if (widget.onOpenThisPc != null) ...[

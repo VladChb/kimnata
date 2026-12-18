@@ -52,5 +52,5 @@ class FakeServer {
   );
 
   static http.Response json(int status, Object body) =>
-      http.Response(jsonEncode(body), status);
+      http.Response.bytes(utf8.encode(jsonEncode(body)), status);
 }

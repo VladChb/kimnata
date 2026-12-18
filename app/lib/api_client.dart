@@ -3,6 +3,8 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'template.dart';
+
 class ApiException implements Exception {
   const ApiException(this.code);
 
@@ -98,6 +100,31 @@ class ApiClient {
   /// Видаляє пристрій, і його ключ одразу перестає діяти.
   Future<void> removeDevice(String url, String token, String deviceId) =>
       _send('DELETE', '$url/devices/$deviceId', token: token);
+
+  Future<List<Template>> listTemplates(String url, String token) async {
+    final reply = await _send('GET', '$url/templates', token: token);
+    if (reply case {'templates': final List<Object?> items}) {
+      return [for (final item in items) ?Template.tryParse(item)];
+    }
+    throw const ApiException('internal_error');
+  }
+
+  /// Створює шаблон, а якщо він уже має номер, замінює.
+  Future<void> saveTemplate(String url, String token, Template template) {
+    final id = template.id;
+    return _send(
+      id == null ? 'POST' : 'PUT',
+      id == null ? '$url/templates' : '$url/templates/$id',
+      token: token,
+      body: template.toJson(),
+    );
+  }
+
+  Future<void> copyTemplate(String url, String token, String id) =>
+      _send('POST', '$url/templates/$id/copy', token: token);
+
+  Future<void> removeTemplate(String url, String token, String id) =>
+      _send('DELETE', '$url/templates/$id', token: token);
 
   Future<FoundDevice> _sendCode(String url, String token, String code) async {
     final reply = await _send('POST', url, token: token, body: {'code': code});

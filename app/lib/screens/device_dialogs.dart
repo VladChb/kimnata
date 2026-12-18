@@ -31,6 +31,21 @@ Future<bool> confirmShutdown(BuildContext context, String name) => _confirm(
   button: 'Вимкнути',
 );
 
+Future<bool> confirmTemplateRemoval(BuildContext context, String name) =>
+    _confirm(
+      context,
+      title: 'Видалити «$name»?',
+      text: 'Шаблон зникне назавжди. Пристрої лишаться.',
+      button: 'Видалити',
+    );
+
+Future<bool> confirmDiscard(BuildContext context) => _confirm(
+  context,
+  title: 'Вийти без збереження?',
+  text: 'Зміни в шаблоні буде втрачено.',
+  button: 'Вийти',
+);
+
 /// Повертає true, лише якщо людина натиснула [button].
 Future<bool> _confirm(
   BuildContext context, {

@@ -11,6 +11,7 @@ String errorText(String code) => switch (code) {
   // Підключення пристрою
   'pairing_not_found' => 'код неправильний або вже не діє',
   'device_not_found' => 'цей пристрій уже видалено',
+  'template_not_found' => 'цей шаблон уже видалено',
   // Пульт
   'timeout' => 'немає відповіді',
   'expired' => 'команда запізнилася, спробуйте ще раз',
