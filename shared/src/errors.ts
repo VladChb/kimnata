@@ -8,5 +8,9 @@ export type ApiErrorCode =
   | "device_not_found"
   | "template_not_found"
   | "quiz_not_found"
+  | "session_active"
+  | "session_not_found"
+  | "session_full"
+  | "name_taken"
   | "too_many_attempts"
   | "internal_error";

@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 import 'command_guard.dart';
 import 'device_action.dart';
 import 'error_text.dart';
+import 'hosted_room.dart';
 import 'launch_items.dart';
 import 'screen_widget.dart';
 import 'system_controller.dart';
@@ -80,6 +81,10 @@ class RoomConnection extends ChangeNotifier {
 
   /// Останні відомі запуски шаблонів. Ключ: номер шаблону.
   final runs = <String, TemplateRun>{};
+
+  /// Кімната, яку веде власник, або null. Під час розриву лишається
+  /// на екрані, а після підключення сервер надсилає свіжий стан.
+  HostedRoom? hostedRoom;
   String message = 'Підключення…';
 
   /// Працює на пристрої: віджет, який зараз на екрані, або null.
@@ -137,6 +142,12 @@ class RoomConnection extends ChangeNotifier {
     _socket.on('device:removed', (_) => _isRemoved = true);
     _socket.on('command:execute', _onExecute);
     _socket.on('command:result', _onResult);
+    _socket.on('session:state', (Object? data) {
+      if (data case {'session': final Object? session}) {
+        hostedRoom = HostedRoom.tryParse(session);
+        _update(message);
+      }
+    });
     _socket.on('template:progress', _onRun);
     _socket.on('template:finished', _onRun);
     _socket.connect();
@@ -164,6 +175,15 @@ class RoomConnection extends ChangeNotifier {
     // Без з'єднання пакет відклав би запуск і виконав його пізніше.
     if (!isOnline) return 'server_unavailable';
     return _request(event, {'templateId': id});
+  }
+
+  /// Повертає null у разі успіху або код помилки.
+  Future<String?> controlRoom(String id, RoomCommand command) async {
+    if (!isOnline) return 'server_unavailable';
+    return _request('session:control', {
+      'sessionId': id,
+      'command': command.name,
+    });
   }
 
   void _onRun(Object? data) {

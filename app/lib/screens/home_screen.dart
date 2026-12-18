@@ -8,6 +8,7 @@ import '../error_text.dart';
 import '../room_connection.dart';
 import '../template.dart';
 import 'add_device_screen.dart';
+import 'host_screen.dart';
 import 'quizzes_screen.dart';
 import 'remote_screen.dart';
 import 'room_view.dart';
@@ -189,6 +190,11 @@ class _HomeScreenState extends State<HomeScreen> {
   );
 
   List<Widget> _buildMenu() => [
+    if (_connection.hostedRoom != null)
+      FilledButton(
+        onPressed: () => _open(HostScreen(connection: _connection)),
+        child: const Text('Повернутися до кімнати'),
+      ),
     FilledButton.tonal(
       onPressed: () => _open(
         RemoteScreen(
@@ -210,8 +216,13 @@ class _HomeScreenState extends State<HomeScreen> {
       child: const Text('Шаблони'),
     ),
     OutlinedButton(
-      onPressed: () =>
-          _open(QuizzesScreen(api: widget.api, session: widget.session)),
+      onPressed: () => _open(
+        QuizzesScreen(
+          api: widget.api,
+          session: widget.session,
+          connection: _connection,
+        ),
+      ),
       child: const Text('Вікторини'),
     ),
     OutlinedButton(

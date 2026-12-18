@@ -5,15 +5,23 @@ import '../api_client.dart';
 import '../error_text.dart';
 import '../quiz.dart';
 import '../quiz_library.dart';
+import '../room_connection.dart';
 import 'device_dialogs.dart';
 import 'quiz_editor_screen.dart';
+import 'session_start_screen.dart';
 
 /// Вікторини власника та готова бібліотека.
 class QuizzesScreen extends StatefulWidget {
-  const QuizzesScreen({super.key, required this.api, required this.session});
+  const QuizzesScreen({
+    super.key,
+    required this.api,
+    required this.session,
+    required this.connection,
+  });
 
   final ApiClient api;
   final Session session;
+  final RoomConnection connection;
 
   @override
   State<QuizzesScreen> createState() => _QuizzesScreenState();
@@ -55,6 +63,17 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
     );
     if (isSaved ?? false) await _load();
   }
+
+  Future<void> _host(Quiz quiz) => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => SessionStartScreen(
+        api: widget.api,
+        session: widget.session,
+        connection: widget.connection,
+        quiz: quiz,
+      ),
+    ),
+  );
 
   Future<void> _copy(String id) {
     final Session(:serverUrl, :token) = widget.session;
@@ -102,17 +121,27 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
                 title: Text(quiz.name),
                 subtitle: Text(_describe(quiz)),
                 onTap: () => _edit(quiz),
-                trailing: PopupMenuButton<VoidCallback>(
-                  tooltip: 'Ще',
-                  onSelected: (action) => action(),
-                  itemBuilder: (_) => [
-                    PopupMenuItem(
-                      value: () => _copy(quiz.id!),
-                      child: const Text('Копіювати'),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'Провести',
+                      onPressed: () => _host(quiz),
+                      icon: const Icon(Icons.play_arrow),
                     ),
-                    PopupMenuItem(
-                      value: () => _remove(quiz),
-                      child: const Text('Видалити'),
+                    PopupMenuButton<VoidCallback>(
+                      tooltip: 'Ще',
+                      onSelected: (action) => action(),
+                      itemBuilder: (_) => [
+                        PopupMenuItem(
+                          value: () => _copy(quiz.id!),
+                          child: const Text('Копіювати'),
+                        ),
+                        PopupMenuItem(
+                          value: () => _remove(quiz),
+                          child: const Text('Видалити'),
+                        ),
+                      ],
                     ),
                   ],
                 ),

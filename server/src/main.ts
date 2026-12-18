@@ -1,15 +1,20 @@
 import { networkInterfaces } from "node:os";
+import { fileURLToPath } from "node:url";
 import { buildApp } from "./app.ts";
 import { createPool } from "./db.ts";
 
 const port = Number(process.env["PORT"] ?? 3000);
 const db = createPool(process.env["DATABASE_URL"]);
-const app = buildApp({ db, scheduleTimeZone: process.env["TIME_ZONE"] ?? "Europe/Kyiv" });
+const app = buildApp({
+  db,
+  scheduleTimeZone: process.env["TIME_ZONE"] ?? "Europe/Kyiv",
+  guestPage: fileURLToPath(new URL("../../guest/dist", import.meta.url)),
+});
 
 // 0.0.0.0 означає «слухати всі мережі», інакше телефон не підключиться.
 await app.listen({ port, host: "0.0.0.0" });
 
-console.log(`Сервер запущено. Порт ${port}. Адреси для застосунку:`);
+console.log(`Сервер запущено. Порт ${port}. Адреси для застосунку та учасників:`);
 for (const [name, addresses] of Object.entries(networkInterfaces())) {
   for (const item of addresses ?? []) {
     if (item.family === "IPv4") console.log(`  http://${item.address}:${port}  (${name})`);

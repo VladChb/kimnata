@@ -1,13 +1,13 @@
 # Стан проєкту
 
-**Поточний етап:** 4. Кімната й вікторина, частину 1 написано, чекає на перевірку власника. Етапи 1 і 2 завершено у Windows, на Android і в Ubuntu 18.12.2026, етап 3 власник підтвердив 18.12.2026 (в Ubuntu ще не перевірено).
+**Поточний етап:** 4. Кімната й вікторина, частини 1 і 2 готові, далі частина 3. Етапи 1 і 2 завершено у Windows, на Android і в Ubuntu 18.12.2026, етап 3 власник підтвердив 18.12.2026 (в Ubuntu ще не перевірено).
 
 ## План етапу 4
 
-Погоджено 18.12.2026 разом із пакетами `svelte`, `vite`, `@sveltejs/vite-plugin-svelte`, `svelte-check`, `@fastify/static` для частини 2. Після кожної частини власник перевіряє.
+Погоджено 18.12.2026 разом із пакетами `svelte`, `vite`, `@sveltejs/vite-plugin-svelte`, `svelte-check`, `@fastify/static` для частини 2. Пізніше того ж дня додано `@sveltejs/ts-content-mapper`: без нього `svelte-check` не працює з TypeScript 7. Після кожної частини власник перевіряє.
 
-1. Вікторини: таблиці `quizzes` і `questions`, редактор питань у застосунку, готові теми за категоріями. **Готово, чекає на перевірку власника.**
-2. Кімната наживо: код і QR, `guest/`, вхід за іменем, питання, таймер, бали, екран ведучого, перепідключення.
+1. Вікторини: таблиці `quizzes` і `questions`, редактор питань у застосунку, готові теми за категоріями. **Готово, 18.12.2026 власник сказав іти далі.**
+2. Кімната наживо: код і QR, `guest/`, вхід за іменем, питання, таймер, бали, екран ведучого, перепідключення. **Готово, власник перевірив 18.12.2026.**
 3. Великий екран на вибраному пристрої (`show_session`), підсумок групи, CSV, «Покликати гостей».
 
 ## План етапу 3
@@ -56,9 +56,10 @@
 - Репозиторій Git, перший коміт із прототипом.
 - База в Docker, PostgreSQL 18.7: міграцію виконано, тести проходять без пропущених. Відкат міграції перевірено на тимчасовій базі PGlite.
 - Вхід на сервері: `server/src/auth.ts`, `server/src/password.ts`, таблиця `auth_tokens`.
-- Підключення пристрою на сервері: `server/src/pairing.ts`, `server/src/devices.ts`, таблиця `pairing_requests`. Доступ до Socket.IO перевіряє `server/src/clients.ts`. Виконання шаблонів: `server/src/template-runner.ts`, журнал: `server/src/template-runs.ts`. Розклад: `server/src/template-scheduler.ts`. Вікторини: `server/src/quizzes.ts`. Разом 74 тести сервера.
+- Підключення пристрою на сервері: `server/src/pairing.ts`, `server/src/devices.ts`, таблиця `pairing_requests`. Доступ до Socket.IO перевіряє `server/src/clients.ts`. Виконання шаблонів: `server/src/template-runner.ts`, журнал: `server/src/template-runs.ts`. Розклад: `server/src/template-scheduler.ts`. Вікторини: `server/src/quizzes.ts`. Кімната: правила `server/src/quiz-room.ts`, вхід, події й запис у базу `server/src/sessions.ts`, роздавання сторінки `server/src/guest-page.ts`. Разом 94 тести сервера.
+- Сторінка учасника `guest/` (Svelte, Vite): вхід `JoinForm.svelte`, питання `Question.svelte`, рейтинг `Ranking.svelte`, зв'язок `room.svelte.ts`, ключ учасника `saved-key.ts`. Власних автотестів немає. `npm run dev` спершу збирає її в `guest/dist`.
 - Сервер прототипу: `docs/PROTOCOL.md`, `shared/`, `server/`. 7 автотестів.
-- Застосунок `app/`: ролі «Пульт» і «Цей ПК», дії `open_url` і `slides`, екрани входу, «Цей ПК» і «Додати пристрій». Список і редактор шаблонів: `templates_screen.dart`, `template_editor_screen.dart`, `template_action_screen.dart`. Запуск і журнал: `template_run.dart`, `template_run_screen.dart`. Розклад: `template_schedule_screen.dart`. Віджети: `screen_widget.dart`, `widget_view.dart`, `widget_form.dart`, повний екран: `windows_screen.dart`, `android_system_controller.dart`. Кімната: `home_screen.dart`, `room_view.dart`, пульт: `remote_screen.dart`, приклади: `template_examples.dart`. Вікторини: `quiz.dart`, `quiz_library.dart`, `quizzes_screen.dart`, `quiz_editor_screen.dart`, `quiz_question_screen.dart`. 132 автотести.
+- Застосунок `app/`: ролі «Пульт» і «Цей ПК», дії `open_url` і `slides`, екрани входу, «Цей ПК» і «Додати пристрій». Список і редактор шаблонів: `templates_screen.dart`, `template_editor_screen.dart`, `template_action_screen.dart`. Запуск і журнал: `template_run.dart`, `template_run_screen.dart`. Розклад: `template_schedule_screen.dart`. Віджети: `screen_widget.dart`, `widget_view.dart`, `widget_form.dart`, повний екран: `windows_screen.dart`, `android_system_controller.dart`. Кімната: `home_screen.dart`, `room_view.dart`, пульт: `remote_screen.dart`, приклади: `template_examples.dart`. Вікторини: `quiz.dart`, `quiz_library.dart`, `quizzes_screen.dart`, `quiz_editor_screen.dart`, `quiz_question_screen.dart`. Кімната ведучого: `hosted_room.dart`, `session_start_screen.dart`, `host_screen.dart`. 140 автотестів.
 - Windows і Android: власник проєкту підтвердив, що кнопка відкриває сайт і гортає слайди в PowerPoint (18.12.2026).
 - Вхід у застосунку (18.12.2026): програми для Windows і Android зібрано, вікно у Windows відкривається. На емуляторі Pixel 7 перевірено реєстрацію, збереження входу після перезапуску, вихід (токен зникає з бази) і неправильний пароль. Власник підтвердив вхід у Windows і на телефоні (18.12.2026). У Linux ще не перевірено.
 - Linux: написано `LinuxSystemController` і тести з імітацією запуску програм.
@@ -89,12 +90,16 @@ Node.js 24, Flutter 3.50.3 у `D:\flutter`, Visual Studio Community 2026 Insider
 
 ## Наступний крок
 
-1. Власник перевіряє вікторини, потім частина 2 «Кімната наживо».
-2. В Ubuntu: `npm run migrate` (міграції 0006 і 0007) і перевірка віджета на весь екран. Вікно там виводить наперед `xdotool`, у Wayland це може не спрацювати.
+1. Частина 3 етапу 4: погодити план і почати.
+2. В Ubuntu: `npm run migrate` (міграції 0006–0008), `npm ci` і перевірка віджета на весь екран. Вікно там виводить наперед `xdotool`, у Wayland це може не спрацювати.
 3. Шрифт Rubik зі специфікації: потрібен дозвіл на завантаження.
 4. Версія застосунку для браузера (пульт і віджети) ще не починалася.
 
 ## Відомі проблеми
+
+- Перезапуск сервера закриває відкриті кімнати. Під час розробки це робить і `--watch` після зміни файлів сервера.
+- Після зміни у `guest/` треба виконати `npm run build`. Якщо сервер стартував ще без `guest/dist`, його треба перезапустити.
+- QR-код містить адресу, за якою увійшов ведучий. З `localhost` учасники не зайдуть, застосунок про це попереджає.
 
 - Телефон показує віджети, лише доки на ньому відкрито «Цей пристрій як екран». У фоні Android розриває з'єднання.
 - На ПК власника пристрій показує віджет, лише доки відкрито «Цей ПК».

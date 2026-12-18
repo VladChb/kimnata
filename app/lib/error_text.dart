@@ -13,6 +13,10 @@ String errorText(String code) => switch (code) {
   'device_not_found' => 'цей пристрій уже видалено',
   'template_not_found' => 'цей шаблон уже видалено',
   'quiz_not_found' => 'вікторину вже видалено',
+  'session_active' =>
+    'попередня кімната ще відкрита, поверніться до неї з головного екрана',
+  'session_not_found' => 'кімнату вже закрито',
+  'wrong_phase' => 'зараз цього зробити не можна',
   'template_empty' => 'у шаблоні не лишилося дій',
   'template_running' => 'шаблон уже виконується',
   'template_not_running' => 'шаблон уже завершився',

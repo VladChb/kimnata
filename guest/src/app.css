@@ -1,0 +1,88 @@
+/* Кольори дизайну «Жива кімната». */
+:root {
+  --purple: #4a2f6e;
+  --night: #2b1d45;
+  --ink: #1b1030;
+  --coral: #f0765a;
+  --yellow: #ffc04d;
+  --blue: #7cc3e3;
+  --peach: #ffc58f;
+  --cream: #ffe9d2;
+  --lilac: #cfc4e8;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--night);
+  color: white;
+  font: 1.125rem/1.4 Rubik, system-ui, sans-serif;
+}
+
+#app {
+  max-width: 32rem;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: 1.5rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+  /* Довге слово без пробілів не має розсувати сторінку. */
+  overflow-wrap: anywhere;
+}
+
+h1 {
+  font-size: 1.75rem;
+  line-height: 1.2;
+}
+
+h2 {
+  font-size: 1.375rem;
+  line-height: 1.3;
+}
+
+button,
+input {
+  width: 100%;
+  min-height: 3.5rem;
+  border: 0;
+  border-radius: 1.25rem;
+  padding: 0.75rem 1.25rem;
+  font: inherit;
+}
+
+button {
+  background: var(--peach);
+  color: var(--ink);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button.quiet {
+  background: transparent;
+  color: var(--peach);
+  border: 2px solid currentColor;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+input {
+  background: white;
+  color: var(--ink);
+}
+
+:focus-visible {
+  outline: 3px solid white;
+  outline-offset: 3px;
+}

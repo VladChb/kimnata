@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'hosted_room.dart';
 import 'quiz.dart';
 import 'template.dart';
 import 'template_run.dart';
@@ -181,6 +182,26 @@ class ApiClient {
 
   Future<void> removeQuiz(String url, String token, String id) =>
       _send('DELETE', '$url/quizzes/$id', token: token);
+
+  /// Відкриває кімнату. Її стан надійде через RoomConnection.
+  Future<void> openSession(
+    String url,
+    String token,
+    String quizId,
+    RoomSettings settings,
+  ) => _send(
+    'POST',
+    '$url/sessions',
+    token: token,
+    body: {
+      'quizId': quizId,
+      'questionCount': settings.questionCount,
+      'secondsPerQuestion': settings.secondsPerQuestion,
+      'shuffleQuestions': settings.shuffleQuestions,
+      'shuffleOptions': settings.shuffleOptions,
+      'showNames': settings.showNames,
+    },
+  );
 
   Future<FoundDevice> _sendCode(String url, String token, String code) async {
     final reply = await _send('POST', url, token: token, body: {'code': code});

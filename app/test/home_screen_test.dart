@@ -81,6 +81,22 @@ void main() {
 
   RoomView room(WidgetTester tester) => tester.widget(find.byType(RoomView));
 
+  testWidgets('до відкритої кімнати можна повернутися', (tester) async {
+    await open(tester);
+    expect(find.text('Повернутися до кімнати'), findsNothing);
+    connection.showRoom({
+      'id': 's1',
+      'code': '012345',
+      'quizName': 'Розминка',
+      'phase': 'lobby',
+      'participants': <Object>[],
+      'question': null,
+    });
+    await tester.pump();
+    await tap(tester, find.text('Повернутися до кімнати'));
+    expect(find.text('012 345'), findsOneWidget);
+  });
+
   testWidgets('вибраний шаблон змінює кімнату, а запуск окремо', (
     tester,
   ) async {

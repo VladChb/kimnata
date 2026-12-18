@@ -7,6 +7,7 @@ import 'package:kimnata/screens/quizzes_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'fakes.dart';
+import 'template_run_test.dart' show FakeConnection;
 
 const saved = {
   'id': 'q1',
@@ -48,6 +49,7 @@ void main() {
             token: 'token',
             email: 'me@example.com',
           ),
+          connection: FakeConnection(),
         ),
       ),
     );

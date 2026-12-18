@@ -65,6 +65,13 @@ Future<bool> confirmQuizRemoval(BuildContext context, String name) => _confirm(
   button: 'Видалити',
 );
 
+Future<bool> confirmRoomClosing(BuildContext context) => _confirm(
+  context,
+  title: 'Закрити кімнату?',
+  text: 'Вікторина зупиниться, а учасники вийдуть. Бали збережено.',
+  button: 'Закрити кімнату',
+);
+
 Future<bool> confirmDiscard(BuildContext context) => _confirm(
   context,
   title: 'Вийти без збереження?',

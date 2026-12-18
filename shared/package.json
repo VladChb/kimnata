@@ -10,6 +10,7 @@
     "./errors": "./src/errors.ts",
     "./pairing": "./src/pairing.ts",
     "./quizzes": "./src/quizzes.ts",
+    "./sessions": "./src/sessions.ts",
     "./templates": "./src/templates.ts"
   },
   "dependencies": {
