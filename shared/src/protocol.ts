@@ -26,6 +26,10 @@ export const actionSchema = z.discriminatedUnion("type", [
     type: z.literal("mute"),
     muted: z.boolean(),
   }),
+  z.strictObject({
+    type: z.literal("power"),
+    command: z.enum(["lock", "sleep", "shutdown"]),
+  }),
 ]);
 
 // Пульт показує токен власника, ПК показує ключ пристрою.

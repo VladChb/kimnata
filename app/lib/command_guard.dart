@@ -1,8 +1,16 @@
+import 'dart:io';
+
+import 'linux_uptime.dart';
+
 /// Стежить, щоб ПК не виконав команду двічі або із запізненням.
 class CommandGuard {
   /// [elapsed] у тестах замінює справжній секундомір.
   CommandGuard({Duration Function()? elapsed})
-    : _elapsed = elapsed ?? _startStopwatch();
+    : _elapsed =
+          elapsed ??
+          // У Linux Stopwatch стоїть, поки ПК спить, і після пробудження
+          // прострочена команда здавалася б свіжою.
+          (Platform.isLinux ? readLinuxUptime : _startStopwatch());
 
   static const _maxRemembered = 200;
 

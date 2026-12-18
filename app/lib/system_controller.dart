@@ -20,6 +20,8 @@ abstract interface class SystemController {
   /// Повертає null, якщо гучність дізнатися не вдалося,
   /// наприклад до ПК не під'єднано ні колонок, ні навушників.
   Future<Sound?> readSound();
+
+  Future<void> controlPower(PowerCommand command);
 }
 
 class SystemActionException implements Exception {

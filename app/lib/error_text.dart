@@ -24,6 +24,7 @@ String errorText(String code) => switch (code) {
   'playerctl_missing' => 'на ПК не встановлено playerctl',
   'wpctl_missing' => 'на ПК не встановлено wpctl',
   'sound_failed' => 'не вдалося змінити гучність',
+  'power_failed' => 'ПК не зміг заблокуватися, заснути або вимкнутися',
   'media_failed' => 'на ПК немає програми, яка зараз грає',
   _ => code,
 };

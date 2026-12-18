@@ -1,10 +1,12 @@
 import 'dart:ffi';
+import 'dart:io';
 
 import 'package:ffi/ffi.dart';
 import 'package:win32/win32.dart';
 
 import 'device_action.dart';
 import 'system_controller.dart';
+import 'windows_power.dart';
 import 'windows_volume.dart';
 
 /// Викликає функції Windows напряму, як P/Invoke у C#.
@@ -78,6 +80,31 @@ class WindowsSystemController implements SystemController {
       );
     } on WindowsException {
       return null;
+    }
+  }
+
+  @override
+  Future<void> controlPower(PowerCommand command) async {
+    final isDone = switch (command) {
+      PowerCommand.lock => LockWorkStation().value,
+      PowerCommand.sleep => startSleep(),
+      PowerCommand.shutdown => await _shutdown(),
+    };
+    if (!isDone) throw const SystemActionException('power_failed');
+  }
+
+  Future<bool> _shutdown() async {
+    try {
+      // Повний шлях, щоб не запустити чужу програму з такою ж назвою.
+      // З часом 0 Windows не закриває програми примусом, тому
+      // незбережений документ може затримати вимкнення.
+      final result = await Process.run(
+        '${Platform.environment['SystemRoot']}\\System32\\shutdown.exe',
+        ['/s', '/t', '0'],
+      );
+      return result.exitCode == 0;
+    } on ProcessException {
+      return false;
     }
   }
 

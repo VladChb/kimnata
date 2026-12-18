@@ -14,7 +14,7 @@ void main() {
     Sound? sound = (level: 30, isMuted: false),
   }) {
     // Ширина невеликого телефона: кнопки мають поміститися.
-    tester.view.physicalSize = const Size(320, 800);
+    tester.view.physicalSize = const Size(320, 1200);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     return tester.pumpWidget(
@@ -110,6 +110,38 @@ void main() {
     ]);
   });
 
+  testWidgets('сон і вимкнення потребують підтвердження', (tester) async {
+    await show(tester, isOnline: true);
+    for (final (label, button, command) in [
+      ('Сон', 'Приспати', 'sleep'),
+      ('Вимкнути ПК', 'Вимкнути', 'shutdown'),
+    ]) {
+      sent.clear();
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('«ПК»?'), findsOneWidget);
+      await tester.tap(find.text('Скасувати'));
+      await tester.pumpAndSettle();
+      expect(sent, isEmpty);
+
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(button));
+      await tester.pumpAndSettle();
+      expect(sent, [
+        {'type': 'power', 'command': command},
+      ]);
+    }
+  });
+
+  testWidgets('блокування не перепитує', (tester) async {
+    await show(tester, isOnline: true);
+    await tester.tap(find.text('Заблокувати'));
+    expect(sent, [
+      {'type': 'power', 'command': 'lock'},
+    ]);
+  });
+
   testWidgets('офлайн-ПК можна видалити, але не можна керувати ним', (
     tester,
   ) async {
@@ -117,6 +149,11 @@ void main() {
     await tapCommands(tester);
     await tester.tap(find.text('Відкрити сайт'));
     await tester.tap(find.text('Вимкнути звук'));
+    for (final label in ['Заблокувати', 'Сон', 'Вимкнути ПК']) {
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+    expect(find.byType(AlertDialog), findsNothing);
     await tester.drag(find.byType(Slider), const Offset(60, 0));
     expect(sent, isEmpty);
     await tester.tap(find.byTooltip('Видалити'));

@@ -27,6 +27,9 @@ class _FakeController implements SystemController {
 
   @override
   Future<Sound?> readSound() async => null;
+
+  @override
+  Future<void> controlPower(PowerCommand command) async {}
 }
 
 void main() {

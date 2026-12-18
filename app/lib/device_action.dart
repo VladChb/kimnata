@@ -27,6 +27,10 @@ sealed class DeviceAction {
         return VolumeAction(level);
       case {'type': 'mute', 'muted': final bool isMuted} when json.length == 2:
         return MuteAction(isMuted);
+      case {'type': 'power', 'command': final String code}
+          when json.length == 2:
+        final command = PowerCommand.values.asNameMap()[code];
+        return command == null ? null : PowerAction(command);
       default:
         return null;
     }
@@ -100,4 +104,23 @@ class MuteAction extends DeviceAction {
 
   @override
   Map<String, Object> toJson() => {'type': 'mute', 'muted': isMuted};
+}
+
+enum PowerCommand {
+  lock,
+  sleep,
+  shutdown;
+
+  /// Після сну й вимкнення ПК зникає з мережі, тому такі команди
+  /// потребують підтвердження, а ПК відповідає до їх виконання.
+  bool get stopsPc => this != lock;
+}
+
+class PowerAction extends DeviceAction {
+  const PowerAction(this.command);
+
+  final PowerCommand command;
+
+  @override
+  Map<String, Object> toJson() => {'type': 'power', 'command': command.name};
 }

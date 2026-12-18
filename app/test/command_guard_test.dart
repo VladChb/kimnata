@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kimnata/command_guard.dart';
+import 'package:kimnata/linux_uptime.dart';
 
 void main() {
   // Час сервера не збігається з годинником ПК, і це нормально.
@@ -63,6 +64,13 @@ void main() {
     guard.syncTime(newServerTime);
     expect(await guard.run('1', newServerTime + 5000, action), isNull);
     expect(await guard.run('2', serverTime + 5000, action), 'expired');
+  });
+
+  test('час від увімкнення Linux читається з /proc/uptime', () {
+    expect(
+      parseUptime('12345.67 45678.90\n'),
+      const Duration(seconds: 12345, milliseconds: 670),
+    );
   });
 
   test('доки час сервера невідомий, команди не виконуються', () async {

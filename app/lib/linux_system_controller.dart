@@ -120,4 +120,21 @@ class LinuxSystemController implements SystemController {
       return null;
     }
   }
+
+  @override
+  Future<void> controlPower(PowerCommand command) async {
+    final (program, argument) = switch (command) {
+      PowerCommand.lock => ('loginctl', 'lock-session'),
+      PowerCommand.sleep => ('systemctl', 'suspend'),
+      PowerCommand.shutdown => ('systemctl', 'poweroff'),
+    };
+    try {
+      final result = await run(program, [argument]);
+      if (result.exitCode != 0) {
+        throw const SystemActionException('power_failed');
+      }
+    } on ProcessException {
+      throw const SystemActionException('power_failed');
+    }
+  }
 }

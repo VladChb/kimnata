@@ -7,16 +7,42 @@ Future<String?> askDeviceName(BuildContext context, String currentName) =>
       builder: (_) => _RenameDialog(currentName),
     );
 
-/// Повертає true, лише якщо людина підтвердила видалення.
-Future<bool> confirmDeviceRemoval(BuildContext context, String name) async {
+Future<bool> confirmDeviceRemoval(BuildContext context, String name) =>
+    _confirm(
+      context,
+      title: 'Видалити «$name»?',
+      text:
+          'ПК одразу від\'єднається. Щоб керувати ним знову, '
+          'його доведеться підключити за новим кодом.',
+      button: 'Видалити',
+    );
+
+Future<bool> confirmSleep(BuildContext context, String name) => _confirm(
+  context,
+  title: 'Приспати «$name»?',
+  text: 'Розбудити ПК можна буде лише вручну.',
+  button: 'Приспати',
+);
+
+Future<bool> confirmShutdown(BuildContext context, String name) => _confirm(
+  context,
+  title: 'Вимкнути «$name»?',
+  text: 'Збережіть роботу на ПК. Увімкнути його можна буде лише вручну.',
+  button: 'Вимкнути',
+);
+
+/// Повертає true, лише якщо людина натиснула [button].
+Future<bool> _confirm(
+  BuildContext context, {
+  required String title,
+  required String text,
+  required String button,
+}) async {
   final isConfirmed = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
-      title: Text('Видалити «$name»?'),
-      content: const Text(
-        'ПК одразу від\'єднається. Щоб керувати ним знову, '
-        'його доведеться підключити за новим кодом.',
-      ),
+      title: Text(title),
+      content: Text(text),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(false),
@@ -24,7 +50,7 @@ Future<bool> confirmDeviceRemoval(BuildContext context, String name) async {
         ),
         TextButton(
           onPressed: () => Navigator.of(context).pop(true),
-          child: const Text('Видалити'),
+          child: Text(button),
         ),
       ],
     ),

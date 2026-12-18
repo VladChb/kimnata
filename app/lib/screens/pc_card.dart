@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../device_action.dart';
 import '../last_seen_text.dart';
 import '../room_connection.dart';
+import 'device_dialogs.dart';
 import 'sound_controls.dart';
 
 /// Один ПК на пульті: назва, статус і кнопки команд.
@@ -25,6 +26,16 @@ class PcCard extends StatelessWidget {
   /// Кнопка без дії (null) стає сірою, тому офлайн-ПК команд не отримує.
   VoidCallback? _send(DeviceAction action) =>
       pc.isOnline ? () => onAction(action) : null;
+
+  Future<void> _stop(
+    BuildContext context,
+    PowerCommand command,
+    Future<bool> Function(BuildContext context, String name) confirm,
+  ) async {
+    final isConfirmed = await confirm(context, pc.name);
+    // Поки вікно було відкрите, ПК міг зникнути зі списку.
+    if (isConfirmed && context.mounted) onAction(PowerAction(command));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -104,6 +115,27 @@ class PcCard extends StatelessWidget {
           ],
         ),
         SoundControls(sound: pc.isOnline ? pc.sound : null, onAction: onAction),
+        OutlinedButton(
+          onPressed: _send(const PowerAction(PowerCommand.lock)),
+          child: const Text('Заблокувати'),
+        ),
+        Row(
+          spacing: 16,
+          children: [
+            for (final (label, command, confirm) in [
+              ('Сон', PowerCommand.sleep, confirmSleep),
+              ('Вимкнути ПК', PowerCommand.shutdown, confirmShutdown),
+            ])
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: pc.isOnline
+                      ? () => _stop(context, command, confirm)
+                      : null,
+                  child: Text(label),
+                ),
+              ),
+          ],
+        ),
       ],
     );
   }

@@ -96,6 +96,7 @@ test("сервер відхиляє недозволені дії та не пе
     { type: "volume", level: 50.5 },
     { type: "volume", level: "50" },
     { type: "mute", muted: 1 },
+    { type: "power", command: "restart" },
     { ...next, extra: 1 },
   ];
   for (const action of badActions) {
@@ -110,7 +111,7 @@ test("сервер відхиляє недозволені дії та не пе
   assert.equal(received, 1);
 });
 
-test("чорний екран, музика й звук доходять до ПК", async () => {
+test("чорний екран, музика, звук і живлення доходять до ПК", async () => {
   const { pc, controller, deviceId } = await connectPair();
   for (const action of [
     { type: "slides", command: "black" },
@@ -120,6 +121,9 @@ test("чорний екран, музика й звук доходять до П
     { type: "volume", level: 0 },
     { type: "volume", level: 100 },
     { type: "mute", muted: true },
+    { type: "power", command: "lock" },
+    { type: "power", command: "sleep" },
+    { type: "power", command: "shutdown" },
   ]) {
     const received = receive(pc, "command:execute");
     assert.deepEqual(await send(controller, "command:execute", { commandId: randomUUID(), deviceId, action }), { ok: true });

@@ -41,6 +41,12 @@ class FakeSystemController implements SystemController {
 
   @override
   Future<Sound?> readSound() async => sound;
+
+  @override
+  Future<void> controlPower(PowerCommand command) async {
+    if (fail) throw const SystemActionException('power_failed');
+    calls.add(command.name);
+  }
 }
 
 const port = 3918;
@@ -197,6 +203,29 @@ void main() {
     await remote.sendAction(id, const VolumeAction(10));
     await waitUntil(remote, () => remote.message.contains('гучність'));
     expect(remote.pcs.single.sound, (level: 75, isMuted: true));
+  });
+
+  test('ПК відповідає пульту раніше, ніж засинає', () async {
+    final id = remote.pcs.single.deviceId;
+    await remote.sendAction(id, const PowerAction(PowerCommand.sleep));
+    await waitUntil(remote, () => remote.message == 'ПК прийняв команду');
+    expect(system.calls, isEmpty);
+    await Future<void>.delayed(const Duration(milliseconds: 1500));
+    expect(system.calls, ['sleep']);
+  });
+
+  test('блокування виконується одразу', () async {
+    final id = remote.pcs.single.deviceId;
+    await remote.sendAction(id, const PowerAction(PowerCommand.lock));
+    await waitUntil(remote, () => remote.message == 'ПК виконав команду');
+    expect(system.calls, ['lock']);
+  });
+
+  test('якщо вимкнутися не вдалося, ПК показує помилку', () async {
+    system.fail = true;
+    final id = remote.pcs.single.deviceId;
+    await remote.sendAction(id, const PowerAction(PowerCommand.shutdown));
+    await waitUntil(pc, () => pc.message.contains('не зміг'));
   });
 
   test('ПК дізнається свою назву з бази', () async {

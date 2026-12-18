@@ -14,6 +14,9 @@ void main() {
       {'type': 'volume', 'level': 0},
       {'type': 'volume', 'level': 100},
       {'type': 'mute', 'muted': true},
+      {'type': 'power', 'command': 'lock'},
+      {'type': 'power', 'command': 'sleep'},
+      {'type': 'power', 'command': 'shutdown'},
     ]) {
       expect(DeviceAction.tryParse(json)?.toJson(), json);
     }
@@ -36,6 +39,7 @@ void main() {
       {'type': 'volume', 'level': 50.5},
       {'type': 'volume', 'level': '50'},
       {'type': 'mute', 'muted': 1},
+      {'type': 'power', 'command': 'restart'},
       {'type': 'media', 'command': 'next', 'extra': 1},
       {'type': 'slides', 'command': 'next', 'extra': 1},
     ]) {

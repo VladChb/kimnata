@@ -45,6 +45,9 @@ class RoomConnection extends ChangeNotifier {
   static const _keyInvalid = 'Ключ цього ПК не діє. Підключіть його знову';
   static const _retryDelay = Duration(seconds: 3);
 
+  /// За цей час відповідь ПК встигає дійти до сервера.
+  static const _powerDelay = Duration(seconds: 1);
+
   final String serverUrl;
   final DeviceRole role;
 
@@ -63,7 +66,12 @@ class RoomConnection extends ChangeNotifier {
 
   late final io.Socket _socket;
   Timer? _retryTimer;
+  Timer? _powerTimer;
   bool _isRemoved = false;
+
+  /// Пульт щойно попросив ПК заснути або вимкнутися. Відповідь тоді
+  /// означає лише, що команду прийнято.
+  bool _isStopping = false;
 
   /// Не створюємо заново після розриву, щоб пам'ятати виконані команди.
   final _guard = CommandGuard();
@@ -110,6 +118,7 @@ class RoomConnection extends ChangeNotifier {
     // Без з'єднання пакет відклав би команду й виконав її пізніше.
     if (!isOnline) return _update("Немає з'єднання");
 
+    _isStopping = action is PowerAction && action.command.stopsPc;
     final error = await _request('command:execute', {
       'commandId': const Uuid().v4(),
       'deviceId': deviceId,
@@ -229,12 +238,30 @@ class RoomConnection extends ChangeNotifier {
         case MuteAction(:final isMuted):
           await controller.setMuted(isMuted);
           await _reportSound();
+        case PowerAction(:final command) when command.stopsPc:
+          // Спершу відповідаємо, бо ПК, що заснув, відповісти не зможе.
+          _powerTimer?.cancel();
+          _powerTimer = Timer(_powerDelay, () => _stopPc(controller, command));
+        case PowerAction(:final command):
+          await controller.controlPower(command);
         case null:
           return 'invalid_action';
       }
       return null;
     } on SystemActionException catch (exception) {
       return exception.message;
+    }
+  }
+
+  /// Пульт уже отримав відповідь, тому помилку видно лише на самому ПК.
+  Future<void> _stopPc(
+    SystemController controller,
+    PowerCommand command,
+  ) async {
+    try {
+      await controller.controlPower(command);
+    } on SystemActionException catch (exception) {
+      _update('Помилка: ${errorText(exception.message)}');
     }
   }
 
@@ -251,7 +278,7 @@ class RoomConnection extends ChangeNotifier {
   void _onResult(Object? data) {
     switch (data) {
       case {'ok': true}:
-        _update('ПК виконав команду');
+        _update(_isStopping ? 'ПК прийняв команду' : 'ПК виконав команду');
       case {'ok': false, 'error': final String error}:
         _update('Помилка: ${errorText(error)}');
     }
@@ -273,6 +300,7 @@ class RoomConnection extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _retryTimer?.cancel();
+    _powerTimer?.cancel();
     _socket.dispose();
     super.dispose();
   }

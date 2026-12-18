@@ -91,6 +91,22 @@ void main() {
     );
   });
 
+  test('живленням керують loginctl і systemctl', () async {
+    final controller = create();
+    for (final command in PowerCommand.values) {
+      await controller.controlPower(command);
+    }
+    expect(calls, [
+      ['loginctl', 'lock-session'],
+      ['systemctl', 'suspend'],
+      ['systemctl', 'poweroff'],
+    ]);
+    await expectLater(
+      create(exitCode: 1).controlPower(PowerCommand.sleep),
+      failsWith('power_failed'),
+    );
+  });
+
   test('помилки програм не губляться', () async {
     final controller = create(exitCode: 1);
     await expectLater(
