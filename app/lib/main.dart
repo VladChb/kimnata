@@ -3,10 +3,12 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 
 import 'account.dart';
+import 'android_system_controller.dart';
 import 'api_client.dart';
 import 'device_pairing.dart';
 import 'launch_items.dart';
 import 'linux_system_controller.dart';
+import 'room_connection.dart';
 import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/this_pc_screen.dart';
@@ -14,10 +16,11 @@ import 'secret_store.dart';
 import 'system_controller.dart';
 import 'windows_system_controller.dart';
 
-/// Вибирає реалізацію для поточної ОС. Android команди не виконує.
+/// Вибирає реалізацію для поточної ОС. Android лише показує віджети.
 SystemController? createSystemController() {
   if (Platform.isWindows) return WindowsSystemController();
   if (Platform.isLinux) return LinuxSystemController();
+  if (Platform.isAndroid) return AndroidSystemController();
   return null;
 }
 
@@ -45,6 +48,7 @@ class KimnataApp extends StatelessWidget {
     required this.pairing,
     required this.launchItems,
     this.systemController,
+    this.connect = connectRemote,
   });
 
   final ApiClient api;
@@ -52,6 +56,9 @@ class KimnataApp extends StatelessWidget {
   final DevicePairing pairing;
   final LaunchItems launchItems;
   final SystemController? systemController;
+
+  /// У тестах замінює справжнє з'єднання пульта.
+  final RoomConnection Function(Session session) connect;
 
   @override
   Widget build(BuildContext context) {
@@ -78,6 +85,7 @@ class KimnataApp extends StatelessWidget {
         pairing: pairing,
         launchItems: launchItems,
         systemController: systemController,
+        connect: connect,
       ),
     );
   }
@@ -92,6 +100,7 @@ class StartScreen extends StatefulWidget {
     required this.pairing,
     required this.launchItems,
     this.systemController,
+    this.connect = connectRemote,
   });
 
   final ApiClient api;
@@ -99,6 +108,9 @@ class StartScreen extends StatefulWidget {
   final DevicePairing pairing;
   final LaunchItems launchItems;
   final SystemController? systemController;
+
+  /// У тестах замінює справжнє з'єднання пульта.
+  final RoomConnection Function(Session session) connect;
 
   @override
   State<StartScreen> createState() => _StartScreenState();
@@ -119,9 +131,12 @@ class _StartScreenState extends State<StartScreen> {
             body: Center(child: CircularProgressIndicator()),
           );
         }
-        // Підключений ПК після запуску одразу чекає на команди.
+        // Підключений ПК після запуску одразу чекає на команди. Телефон
+        // власника частіше потрібен як пульт, тому відкриває меню.
         // ??= присвоює значення лише один раз, як у C#.
-        final showThisPc = _showThisPc ??= pairing.device != null;
+        final showThisPc = _showThisPc ??=
+            pairing.device != null &&
+            !(Platform.isAndroid && account.session != null);
         if (systemController != null && showThisPc) {
           return ThisPcScreen(
             pairing: pairing,
@@ -143,6 +158,7 @@ class _StartScreenState extends State<StartScreen> {
           session: session,
           onLogout: account.logout,
           onOpenThisPc: onOpenThisPc,
+          connect: widget.connect,
         );
       },
     );

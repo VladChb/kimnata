@@ -11,6 +11,67 @@ enum OfflinePolicy {
   final String label;
 }
 
+/// Вигляд намальованої кімнати, коли вибрано шаблон.
+enum RoomScene {
+  day('Звичайна'),
+  defence('Захист'),
+  cinema('Кіно'),
+  study('Навчання'),
+  night('Ніч');
+
+  const RoomScene(this.label);
+
+  final String label;
+}
+
+/// Дні й час, коли сервер сам запускає шаблон.
+class TemplateSchedule {
+  const TemplateSchedule({
+    required this.days,
+    required this.time,
+    required this.isEnabled,
+  });
+
+  static const dayNames = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд'];
+
+  /// За зростанням: 1 — понеділок, 7 — неділя.
+  final List<int> days;
+
+  /// Місцевий час сервера, наприклад «08:30».
+  final String time;
+  final bool isEnabled;
+
+  static TemplateSchedule? tryParse(Object? json) {
+    if (json case {
+      'days': final List<Object?> days,
+      'time': final String time,
+      'enabled': final bool isEnabled,
+    }) {
+      return TemplateSchedule(
+        days: days.whereType<int>().toList()..sort(),
+        time: time,
+        isEnabled: isEnabled,
+      );
+    }
+    return null;
+  }
+
+  Map<String, Object> toJson() => {
+    'days': days,
+    'time': time,
+    'enabled': isEnabled,
+  };
+
+  String get text {
+    final names = switch (days.join()) {
+      '1234567' => 'щодня',
+      '12345' => 'Пн–Пт',
+      _ => [for (final day in days) dayNames[day - 1]].join(', '),
+    };
+    return '$names о $time';
+  }
+}
+
 /// Дія шаблону. Це клас, а не record: список для перетягування
 /// розрізняє рядки за об'єктами, а дві дії можуть мати однаковий вміст.
 class TemplateAction {
@@ -58,6 +119,8 @@ class Template {
     required this.name,
     required this.offlinePolicy,
     required this.actions,
+    this.scene = RoomScene.day,
+    this.schedule,
   });
 
   static const maxActions = 50;
@@ -67,6 +130,10 @@ class Template {
   final String name;
   final OfflinePolicy offlinePolicy;
   final List<TemplateAction> actions;
+  final RoomScene scene;
+
+  /// null, якщо розкладу немає. Зберігається окремим запитом.
+  final TemplateSchedule? schedule;
 
   /// Чи є в шаблоні сон або вимкнення: запуск тоді треба підтвердити.
   bool get stopsPc => actions.any(
@@ -95,6 +162,9 @@ class Template {
         name: name,
         offlinePolicy: policy,
         actions: actions,
+        // Новий вигляд, якого ця версія не знає, не заважає шаблону.
+        scene: RoomScene.values.asNameMap()[json['scene']] ?? RoomScene.day,
+        schedule: TemplateSchedule.tryParse(json['schedule']),
       );
     }
     return null;
@@ -103,6 +173,7 @@ class Template {
   Map<String, Object> toJson() => {
     'name': name,
     'offlinePolicy': offlinePolicy.name,
+    'scene': scene.name,
     'actions': [for (final action in actions) action.toJson()],
   };
 }

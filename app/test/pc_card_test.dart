@@ -14,6 +14,7 @@ void main() {
   Future<void> show(
     WidgetTester tester, {
     required bool isOnline,
+    bool isScreenOnly = false,
     Sound? sound = (level: 30, isMuted: false),
   }) {
     // Ширина невеликого телефона: кнопки мають поміститися.
@@ -30,12 +31,23 @@ void main() {
                 pc: (
                   deviceId: 'id',
                   name: 'ПК',
+                  isScreenOnly: isScreenOnly,
                   isOnline: isOnline,
                   lastSeenAt: null,
                   sound: sound,
                   items: [
-                    (id: 'a1', kind: LaunchKind.app, name: 'PowerPoint'),
-                    (id: 'f1', kind: LaunchKind.file, name: longName),
+                    (
+                      id: 'a1',
+                      kind: LaunchKind.app,
+                      name: 'PowerPoint',
+                      isPhoto: false,
+                    ),
+                    (
+                      id: 'f1',
+                      kind: LaunchKind.file,
+                      name: longName,
+                      isPhoto: false,
+                    ),
                   ],
                 ),
                 onAction: (action) => sent.add(action.toJson()),
@@ -175,5 +187,56 @@ void main() {
     expect(sent, isEmpty);
     await tester.tap(find.byTooltip('Видалити'));
     expect(sent, ['remove']);
+  });
+
+  testWidgets('віджет налаштовується і надсилається', (tester) async {
+    await show(tester, isOnline: true);
+    await tester.tap(find.text('Сховати віджет'));
+    await tester.tap(find.text('Показати віджет'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Годинник'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Таймер').last);
+    await tester.pumpAndSettle();
+
+    // Нуль хвилин надіслати не можна.
+    await tester.enterText(find.byType(TextField), '0');
+    await tester.pump();
+    expect(find.text('Ціле число від 1 до 1440'), findsOneWidget);
+    await tester.ensureVisible(find.text('Показати'));
+    await tester.tap(find.text('Показати'));
+    await tester.pumpAndSettle();
+    expect(sent, hasLength(1));
+
+    await tester.enterText(find.byType(TextField), '5');
+    await tester.tap(find.byTooltip('Фон: чорний'));
+    await tester.pumpAndSettle();
+    expect(find.text('5:00'), findsOneWidget);
+    await tester.ensureVisible(find.text('Показати'));
+    await tester.tap(find.text('Показати'));
+    await tester.pumpAndSettle();
+    expect(sent, [
+      {
+        'type': 'show_widget',
+        'widget': {'kind': 'none'},
+      },
+      {
+        'type': 'show_widget',
+        'widget': {
+          'kind': 'timer',
+          'seconds': 300,
+          'color': '#FFFFFF',
+          'background': '#000000',
+          'size': 'large',
+        },
+      },
+    ]);
+  });
+
+  testWidgets('телефон у ролі екрана має лише кнопки віджетів', (tester) async {
+    await show(tester, isOnline: true, isScreenOnly: true);
+    expect(find.text('Показати віджет'), findsOneWidget);
+    expect(find.text('Вперед'), findsNothing);
+    expect(find.text('Відкрити сайт'), findsNothing);
   });
 }

@@ -5,14 +5,16 @@ import 'package:kimnata/device_action.dart';
 import 'package:kimnata/room_connection.dart';
 import 'package:kimnata/screens/templates_screen.dart';
 import 'package:kimnata/template.dart';
+import 'package:kimnata/template_examples.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'fakes.dart';
 
 const saved = {
   'id': 't1',
-  'name': 'Захист',
+  'name': 'Доповідь',
   'offlinePolicy': 'wait',
+  'scene': 'defence',
   'actions': [
     {
       'deviceId': 'pc1',
@@ -40,14 +42,23 @@ void main() {
             (
               deviceId: 'pc1',
               name: 'Ноутбук',
+              isScreenOnly: false,
               isOnline: true,
               lastSeenAt: null,
               sound: null,
-              items: [(id: 'f1', kind: LaunchKind.file, name: 'Презентація')],
+              items: [
+                (
+                  id: 'f1',
+                  kind: LaunchKind.file,
+                  name: 'Презентація',
+                  isPhoto: false,
+                ),
+              ],
             ),
             (
               deviceId: 'pc2',
               name: 'Другий ПК',
+              isScreenOnly: false,
               isOnline: false,
               lastSeenAt: null,
               sound: null,
@@ -119,7 +130,7 @@ void main() {
     // Без назви й дій зберегти не можна.
     await tap(tester, find.text('Зберегти'));
     expect(find.textContaining('від 1 до 50'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), ' Захист ');
+    await tester.enterText(find.byType(TextField), ' Доповідь ');
     await tap(tester, find.text('Зберегти'));
     expect(find.text('Додайте хоча б одну дію'), findsOneWidget);
 
@@ -144,6 +155,7 @@ void main() {
     expect(find.text('Другий ПК, пауза 5 с'), findsOneWidget);
 
     await choose(tester, OfflinePolicy.skip.label, OfflinePolicy.wait.label);
+    await choose(tester, 'Звичайна', 'Захист');
     await tap(tester, find.text('Зберегти'));
     expect(find.text('Шаблони'), findsOneWidget);
     expect(sentBody('POST'), {...saved}..remove('id'));
@@ -151,7 +163,7 @@ void main() {
 
   testWidgets('порядок дій змінюється перетягуванням', (tester) async {
     await open(tester, [saved]);
-    await tap(tester, find.text('Захист'));
+    await tap(tester, find.text('Доповідь'));
     final handle = find.byIcon(Icons.drag_handle);
     await tester.timedDrag(
       handle.first,
@@ -168,7 +180,7 @@ void main() {
 
   testWidgets('дію можна відкрити й змінити, решта лишається', (tester) async {
     await open(tester, [saved]);
-    await tap(tester, find.text('Захист'));
+    await tap(tester, find.text('Доповідь'));
     await tap(tester, find.text('Вимкнути звук'));
     expect(find.text('5'), findsOneWidget);
     await choose(tester, 'Вимкнути звук', 'Гучність');
@@ -185,7 +197,7 @@ void main() {
 
   testWidgets('незбережені зміни не зникають без запитання', (tester) async {
     await open(tester, [saved]);
-    await tap(tester, find.text('Захист'));
+    await tap(tester, find.text('Доповідь'));
     await tap(tester, find.byTooltip('Прибрати дію').first);
     await tap(tester, find.byType(BackButton));
     expect(find.text('Вийти без збереження?'), findsOneWidget);
@@ -199,7 +211,7 @@ void main() {
 
   testWidgets('помилка збереження лишає людину в редакторі', (tester) async {
     await open(tester, [saved]);
-    await tap(tester, find.text('Захист'));
+    await tap(tester, find.text('Доповідь'));
     server.reply = (_) => FakeServer.json(404, {'error': 'template_not_found'});
     await tap(tester, find.text('Зберегти'));
     expect(find.textContaining('шаблон уже видалено'), findsOneWidget);
@@ -222,5 +234,131 @@ void main() {
     await tap(tester, find.text('Видалити'));
     await tap(tester, find.text('Видалити'));
     expect(server.requests.any((r) => r.method == 'DELETE'), isTrue);
+  });
+
+  const planned = {
+    ...saved,
+    'schedule': {
+      'days': [1, 2, 3, 4, 5],
+      'time': '08:30',
+      'enabled': true,
+    },
+  };
+  const sleep = {
+    'deviceId': 'pc1',
+    'delaySeconds': 0,
+    'action': {'type': 'power', 'command': 'sleep'},
+  };
+
+  test('розклад читається людською мовою', () {
+    String text(List<int> days) =>
+        TemplateSchedule(days: days, time: '08:30', isEnabled: true).text;
+    expect(text([1, 2, 3, 4, 5, 6, 7]), 'щодня о 08:30');
+    expect(text([1, 2, 3, 4, 5]), 'Пн–Пт о 08:30');
+    expect(text([2, 7]), 'Вт, Нд о 08:30');
+  });
+
+  testWidgets('розклад зберігається окремим запитом', (tester) async {
+    await open(tester, [planned]);
+    expect(find.text('Дій: 2 · Пн–Пт о 08:30'), findsOneWidget);
+    await tap(tester, find.byTooltip('Ще'));
+    await tap(tester, find.text('Розклад'));
+    for (final day in ['Пн', 'Вт', 'Ср', 'Чт', 'Пт']) {
+      await tap(tester, find.text(day));
+    }
+    await tap(tester, find.text('Зберегти'));
+    expect(find.text('Виберіть хоча б один день'), findsOneWidget);
+    await tap(tester, find.text('Нд'));
+    await tap(tester, find.text('Сб'));
+    await tap(tester, find.text('Зберегти'));
+    expect(
+      server.requests.any((r) => r.url.path == '/templates/t1/schedule'),
+      isTrue,
+    );
+    expect(sentBody('PUT'), {
+      'days': [6, 7],
+      'time': '08:30',
+      'enabled': true,
+    });
+    expect(find.text('Шаблони'), findsOneWidget);
+  });
+
+  testWidgets('сон за розкладом треба дозволити', (tester) async {
+    await open(tester, [
+      {
+        ...planned,
+        'actions': [sleep],
+      },
+    ]);
+    bool isSent() => server.requests.any((r) => r.method == 'PUT');
+
+    await tap(tester, find.byTooltip('Ще'));
+    await tap(tester, find.text('Розклад'));
+    await tap(tester, find.text('Зберегти'));
+    await tap(tester, find.text('Скасувати'));
+    expect(isSent(), isFalse);
+    await tap(tester, find.byType(BackButton));
+
+    // Те саме питання, коли змінюють сам шаблон.
+    await tap(tester, find.text('Доповідь'));
+    await tap(tester, find.text('Зберегти'));
+    await tap(tester, find.text('Скасувати'));
+    expect(isSent(), isFalse);
+    await tap(tester, find.text('Зберегти'));
+    await tap(tester, find.text('Дозволити'));
+    expect(isSent(), isTrue);
+  });
+
+  testWidgets('приклад відкривається, але сам не зберігається', (tester) async {
+    await open(tester, []);
+    await tap(tester, find.text('Ніч'));
+    expect(find.text('Новий шаблон'), findsOneWidget);
+    expect(find.text('Сон'), findsOneWidget);
+    expect(server.requests.any((r) => r.method != 'GET'), isFalse);
+    await tap(tester, find.text('Зберегти'));
+    expect((sentBody('POST')! as Map)['scene'], 'night');
+  });
+
+  test('приклад ділить дії між ПК і екраном', () {
+    const tablet = (
+      deviceId: 'tab',
+      name: 'Планшет',
+      isScreenOnly: true,
+      isOnline: true,
+      lastSeenAt: null,
+      sound: null,
+      items: <RemoteItem>[],
+    );
+    for (final scene in exampleScenes) {
+      final both = exampleTemplate(scene, [tablet, ...connection.pcs]);
+      for (final item in both.actions) {
+        // Телефон і планшет команд ПК не виконують.
+        expect(item.action is ShowWidgetAction, item.deviceId == 'tab');
+      }
+      expect(both.actions.map((item) => item.deviceId).toSet(), hasLength(2));
+      expect(exampleTemplate(scene, const []).actions, isEmpty);
+    }
+  });
+
+  testWidgets('для планшета доступні лише віджети', (tester) async {
+    connection.pcs = [
+      (
+        deviceId: 'tab',
+        name: 'Планшет',
+        isScreenOnly: true,
+        isOnline: true,
+        lastSeenAt: null,
+        sound: null,
+        items: const [],
+      ),
+    ];
+    await open(tester, []);
+    await tap(tester, find.text('Створити шаблон'));
+    await tap(tester, find.text('Додати дію'));
+    expect(find.text('Показати віджет'), findsOneWidget);
+    await tap(tester, find.text('Показати віджет'));
+    expect(find.text('Сховати віджет'), findsWidgets);
+    expect(find.text('Відкрити сайт'), findsNothing);
+    expect(find.text('Вимкнути звук'), findsNothing);
   });
 }

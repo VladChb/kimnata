@@ -48,11 +48,13 @@ describe("шаблони", { skip }, () => {
   }
 
   const mute = { type: "mute", muted: true };
+  const clock = { kind: "clock", color: "#FFFFFF", background: "#2B1D45", size: "large" };
 
   function template(deviceId: string, name = "Захист") {
     return {
       name,
       offlinePolicy: "skip",
+      scene: "cinema",
       actions: [
         { deviceId, delaySeconds: 0, action: { type: "open_file", fileId: randomUUID() } },
         { deviceId, delaySeconds: 5, action: mute },
@@ -71,13 +73,13 @@ describe("шаблони", { skip }, () => {
     const created = await send("POST", "/templates", token, { ...input, name: "  Захист " });
     assert.equal(created.statusCode, 201);
     const { id } = created.json();
-    assert.deepEqual(created.json(), { id, ...input });
-    assert.deepEqual(await list(token), [{ id, ...input }]);
+    assert.deepEqual(created.json(), { id, schedule: null, ...input });
+    assert.deepEqual(await list(token), [{ id, schedule: null, ...input }]);
 
-    const changed = { name: "Ніч", offlinePolicy: "wait", actions: input.actions.toReversed().slice(0, 2) };
+    const changed = { name: "Ніч", offlinePolicy: "wait", scene: "night", actions: input.actions.toReversed().slice(0, 2) };
     const updated = await send("PUT", `/templates/${id}`, token, changed);
-    assert.deepEqual(updated.json(), { id, ...changed });
-    assert.deepEqual(await list(token), [{ id, ...changed }]);
+    assert.deepEqual(updated.json(), { id, schedule: null, ...changed });
+    assert.deepEqual(await list(token), [{ id, schedule: null, ...changed }]);
 
     assert.equal((await send("DELETE", `/templates/${id}`, token)).statusCode, 204);
     assert.deepEqual(await list(token), []);
@@ -95,7 +97,7 @@ describe("шаблони", { skip }, () => {
     assert.deepEqual(actions, input.actions);
 
     await send("DELETE", `/templates/${id}`, token);
-    assert.deepEqual(await list(token), [{ ...input, id: copyId, name }]);
+    assert.deepEqual(await list(token), [{ ...input, schedule: null, id: copyId, name }]);
   });
 
   test("чужий шаблон не можна побачити, змінити, скопіювати чи видалити", async () => {
@@ -116,7 +118,7 @@ describe("шаблони", { skip }, () => {
     }
     assert.equal((await send("GET", "/templates", "wrong")).statusCode, 401);
     assert.equal((await send("POST", "/templates", "wrong", input)).statusCode, 401);
-    assert.deepEqual(await list(owner), [{ id, ...input }]);
+    assert.deepEqual(await list(owner), [{ id, schedule: null, ...input }]);
   });
 
   test("чужий пристрій не можна додати, а невдала зміна нічого не псує", async () => {
@@ -137,7 +139,7 @@ describe("шаблони", { skip }, () => {
       assert.equal(reply.statusCode, 404);
       assert.deepEqual(reply.json(), { error: "device_not_found" });
     }
-    assert.deepEqual(await list(owner), [{ id, ...input }]);
+    assert.deepEqual(await list(owner), [{ id, schedule: null, ...input }]);
   });
 
   test("заборонені дії та неправильні дані відхиляються", async () => {
@@ -157,6 +159,12 @@ describe("шаблони", { skip }, () => {
       withAction(mute, 1.5),
       { ...valid, name: " " },
       { ...valid, offlinePolicy: "ignore" },
+      { ...valid, scene: "beach" },
+      withAction({ type: "show_widget", widget: { kind: "web", url: "https://example.com" } }),
+      withAction({ type: "show_widget", widget: { ...clock, color: "red" } }),
+      withAction({ type: "show_widget", widget: { ...clock, size: "huge" } }),
+      withAction({ type: "show_widget", widget: { ...clock, kind: "timer", seconds: 0 } }),
+      withAction({ type: "show_widget", widget: { kind: "photo", path: "C:/a.png", background: "#000000", size: "large" } }),
       { ...valid, actions: [] },
       { ...valid, actions: Array.from({ length: 51 }, () => valid.actions[1]) },
       { ...valid, userId: randomUUID() },
@@ -194,8 +202,8 @@ describe("шаблони", { skip }, () => {
     ).json();
 
     await send("DELETE", `/devices/${first}`, token);
-    assert.deepEqual(await list(token), [{ ...input, id, actions: [kept] }]);
+    assert.deepEqual(await list(token), [{ ...input, schedule: null, id, actions: [kept] }]);
     await send("DELETE", `/devices/${second}`, token);
-    assert.deepEqual(await list(token), [{ ...input, id, actions: [] }]);
+    assert.deepEqual(await list(token), [{ ...input, schedule: null, id, actions: [] }]);
   });
 });

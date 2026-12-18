@@ -2,15 +2,20 @@ import type { RunStep, TemplateRun } from "@kimnata/shared/templates";
 import type pg from "pg";
 
 const keptRuns = 50;
-const columns = `id, template_id AS "templateId", state, steps,
+const columns = `id, template_id AS "templateId", state, steps, scheduled,
   started_at AS "startedAt", finished_at AS "finishedAt"`;
 
 // Створює запис журналу й прибирає найстаріші записи цього шаблону.
-export async function createRun(db: pg.Pool, templateId: string, steps: RunStep[]): Promise<TemplateRun> {
+export async function createRun(
+  db: pg.Pool,
+  templateId: string,
+  steps: RunStep[],
+  scheduled: boolean,
+): Promise<TemplateRun> {
   const result = await db.query<TemplateRun>(
-    `INSERT INTO template_runs (template_id, state, steps)
-     VALUES ($1, 'running', $2) RETURNING ${columns}`,
-    [templateId, JSON.stringify(steps)],
+    `INSERT INTO template_runs (template_id, state, steps, scheduled)
+     VALUES ($1, 'running', $2, $3) RETURNING ${columns}`,
+    [templateId, JSON.stringify(steps), scheduled],
   );
   await db.query(
     `DELETE FROM template_runs WHERE template_id = $1 AND id NOT IN (

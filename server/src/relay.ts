@@ -14,11 +14,12 @@ import {
   type Sound,
 } from "@kimnata/shared";
 import type { DefaultEventsMap, Server, Socket } from "socket.io";
+import type { Platform } from "@kimnata/shared/pairing";
 import type { Authenticate, Client } from "./clients.ts";
 
 // Дані про пристрої. У тестах базу замінює проста реалізація в пам'яті.
 export interface DeviceStore {
-  list(userId: string): Promise<{ id: string; name: string; lastSeenAt: Date | null }[]>;
+  list(userId: string): Promise<{ id: string; name: string; platform: Platform; lastSeenAt: Date | null }[]>;
   markSeen(deviceId: string): Promise<void>;
 }
 
@@ -75,9 +76,10 @@ export function registerRelay(
     queue = queue
       .then(async () => {
         if (seenDeviceId) await store.markSeen(seenDeviceId);
-        const devices = (await store.list(userId)).map(({ id, name, lastSeenAt }) => ({
+        const devices = (await store.list(userId)).map(({ id, name, platform, lastSeenAt }) => ({
           deviceId: id,
           name,
+          platform,
           online: pcs.has(id),
           lastSeenAt,
           sound: pcs.get(id)?.data.sound ?? null,

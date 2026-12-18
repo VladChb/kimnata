@@ -23,7 +23,7 @@ afterEach(async () => {
 });
 
 function status(deviceId: string, name: string, online: boolean, sound: Sound | null = null, items: LaunchItem[] = []) {
-  return { deviceId, name, online, lastSeenAt: SEEN_AT, sound, items };
+  return { deviceId, name, platform: "windows", online, lastSeenAt: SEEN_AT, sound, items };
 }
 
 function connect(auth: object): Socket {

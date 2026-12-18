@@ -124,6 +124,18 @@ class ApiClient {
   Future<void> copyTemplate(String url, String token, String id) =>
       _send('POST', '$url/templates/$id/copy', token: token);
 
+  Future<void> saveSchedule(
+    String url,
+    String token,
+    String templateId,
+    TemplateSchedule schedule,
+  ) => _send(
+    'PUT',
+    '$url/templates/$templateId/schedule',
+    token: token,
+    body: schedule.toJson(),
+  );
+
   Future<void> removeTemplate(String url, String token, String id) =>
       _send('DELETE', '$url/templates/$id', token: token);
 

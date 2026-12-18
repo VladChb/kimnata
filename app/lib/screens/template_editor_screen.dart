@@ -17,7 +17,7 @@ class TemplateEditorScreen extends StatefulWidget {
     required this.onSave,
   });
 
-  /// null для нового шаблону.
+  /// null для нового шаблону. Приклад має дії, але ще не має номера.
   final Template? template;
   final RoomConnection connection;
   final Future<void> Function(Template template) onSave;
@@ -30,6 +30,7 @@ class _TemplateEditorScreenState extends State<TemplateEditorScreen> {
   late final _name = TextEditingController(text: widget.template?.name);
   late OfflinePolicy _policy =
       widget.template?.offlinePolicy ?? OfflinePolicy.skip;
+  late RoomScene _scene = widget.template?.scene ?? RoomScene.day;
   late final List<TemplateAction> _actions = [...?widget.template?.actions];
   bool _isChanged = false;
   bool _isSaving = false;
@@ -69,20 +70,28 @@ class _TemplateEditorScreenState extends State<TemplateEditorScreen> {
     };
     if (problem != null) return setState(() => _error = problem);
 
+    final template = Template(
+      id: widget.template?.id,
+      name: name,
+      offlinePolicy: _policy,
+      scene: _scene,
+      actions: _actions,
+      schedule: widget.template?.schedule,
+    );
+    // Шаблон уже запускається сам, тому про сон питаємо під час збереження.
+    if ((template.schedule?.isEnabled ?? false) &&
+        template.stopsPc &&
+        !await confirmScheduledStop(context, name)) {
+      return;
+    }
+    if (!mounted) return;
     setState(() {
       _isSaving = true;
       _error = null;
     });
     String? error;
     try {
-      await widget.onSave(
-        Template(
-          id: widget.template?.id,
-          name: name,
-          offlinePolicy: _policy,
-          actions: _actions,
-        ),
-      );
+      await widget.onSave(template);
     } on ApiException catch (exception) {
       error = 'Помилка: ${errorText(exception.code)}';
     }
@@ -118,7 +127,7 @@ class _TemplateEditorScreenState extends State<TemplateEditorScreen> {
       child: Scaffold(
         appBar: AppBar(
           title: Text(
-            widget.template == null ? 'Новий шаблон' : 'Зміна шаблону',
+            widget.template?.id == null ? 'Новий шаблон' : 'Зміна шаблону',
           ),
         ),
         body: SafeArea(
@@ -162,6 +171,16 @@ class _TemplateEditorScreenState extends State<TemplateEditorScreen> {
         items: [
           for (final policy in OfflinePolicy.values)
             DropdownMenuItem(value: policy, child: Text(policy.label)),
+        ],
+      ),
+      const Text('Вигляд кімнати:'),
+      DropdownButton<RoomScene>(
+        isExpanded: true,
+        value: _scene,
+        onChanged: (scene) => _change(() => _scene = scene ?? _scene),
+        items: [
+          for (final scene in RoomScene.values)
+            DropdownMenuItem(value: scene, child: Text(scene.label)),
         ],
       ),
       Text('Дії', style: Theme.of(context).textTheme.titleMedium),

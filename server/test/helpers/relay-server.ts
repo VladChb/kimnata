@@ -51,7 +51,7 @@ export async function startRelay(port: number, commandTimeoutMs: number) {
         const devices = [];
         for (const client of Object.values(clients)) {
           if (client.role !== "pc" || client.userId !== userId || !seen.has(client.deviceId)) continue;
-          devices.push({ id: client.deviceId, name: client.name, lastSeenAt: new Date(SEEN_AT) });
+          devices.push({ id: client.deviceId, name: client.name, platform: "windows" as const, lastSeenAt: new Date(SEEN_AT) });
         }
         return devices;
       },

@@ -1,5 +1,6 @@
 import 'device_action.dart';
 import 'room_connection.dart';
+import 'screen_widget.dart';
 
 /// Описує дію словами. [items] — список програм і файлів цього ПК.
 String actionText(DeviceAction action, List<RemoteItem> items) =>
@@ -24,6 +25,13 @@ String actionText(DeviceAction action, List<RemoteItem> items) =>
         PowerCommand.sleep => 'Сон',
         PowerCommand.shutdown => 'Вимкнути ПК',
       },
+      ShowWidgetAction(:final widget) => switch (widget) {
+        null => 'Сховати віджет',
+        ClockWidget() => 'Показати годинник',
+        TimerWidget(:final seconds) =>
+          'Показати таймер на ${(seconds / 60).ceil()} хв',
+        PhotoWidget(:final fileId) => _photoText(fileId, items),
+      },
     };
 
 String _launchText(LaunchKind kind, String id, List<RemoteItem> items) {
@@ -35,4 +43,11 @@ String _launchText(LaunchKind kind, String id, List<RemoteItem> items) {
     LaunchKind.app => 'Відкрити програму (назва невідома)',
     LaunchKind.file => 'Відкрити файл (назва невідома)',
   };
+}
+
+String _photoText(String fileId, List<RemoteItem> items) {
+  final photo = items.where((item) => item.id == fileId).firstOrNull;
+  return photo == null
+      ? 'Показати фото (назва невідома)'
+      : 'Показати фото «${photo.name}»';
 }

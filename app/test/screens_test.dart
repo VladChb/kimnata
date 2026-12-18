@@ -5,6 +5,7 @@ import 'package:kimnata/device_pairing.dart';
 import 'package:kimnata/launch_items.dart';
 import 'package:kimnata/main.dart';
 import 'package:kimnata/qr_code.dart';
+import 'package:kimnata/room_connection.dart';
 import 'package:kimnata/system_controller.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -34,6 +35,9 @@ class _FakeController implements SystemController {
 
   @override
   Future<void> controlPower(PowerCommand command) async {}
+
+  @override
+  Future<void> showScreen(bool isFull) async {}
 }
 
 void main() {
@@ -51,6 +55,11 @@ void main() {
         pairing: pairing,
         launchItems: LaunchItems(store),
         systemController: controller,
+        // З'єднання не відкриваємо: сервера в цих тестах немає.
+        connect: (session) => RoomConnection.controller(
+          serverUrl: session.serverUrl,
+          token: session.token,
+        ),
       ),
     );
     await account.load();
@@ -121,6 +130,8 @@ void main() {
     await fill(tester, 'me@example.com', 'my password');
     await tester.tap(find.text('Увійти'));
     await tester.pumpAndSettle();
+    // Над кнопкою намальована кімната, тому спершу гортаємо.
+    await tester.ensureVisible(find.text('Додати пристрій'));
     await tester.tap(find.text('Додати пристрій'));
     await tester.pumpAndSettle();
     // Тести йдуть на ПК, а там сканувати нічим.
@@ -158,6 +169,8 @@ void main() {
     await fill(tester, 'me@example.com', 'my password');
     await tester.tap(find.text('Увійти'));
     await tester.pumpAndSettle();
+    // Над кнопкою намальована кімната, тому спершу гортаємо.
+    await tester.ensureVisible(find.text('Додати пристрій'));
     await tester.tap(find.text('Додати пристрій'));
     await tester.pumpAndSettle();
     server.reply = (_) => FakeServer.json(404, {'error': 'pairing_not_found'});

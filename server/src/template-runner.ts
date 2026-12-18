@@ -117,7 +117,7 @@ export function registerTemplateRunner(io: RelayServer, db: pg.Pool, relay: Rela
     report(entry, run);
   }
 
-  async function start(userId: string, templateId: string): Promise<StartReply> {
+  async function start(userId: string, templateId: string, scheduled = false): Promise<StartReply> {
     const [template] = await listTemplates(db, userId, templateId);
     if (!template) return { ok: false, error: "template_not_found" };
     if (template.actions.length === 0) return { ok: false, error: "template_empty" };
@@ -141,7 +141,7 @@ export function registerTemplateRunner(io: RelayServer, db: pg.Pool, relay: Rela
       state: "pending",
     }));
     try {
-      const run = await createRun(db, template.id, steps);
+      const run = await createRun(db, template.id, steps, scheduled);
       entry.run = run;
       report(entry, run);
       entry.finished = finish(entry, run);
@@ -196,6 +196,8 @@ export function registerTemplateRunner(io: RelayServer, db: pg.Pool, relay: Rela
   });
 
   return {
+    start,
+
     // Запуск, який триває зараз. Його стан новіший за журнал у базі.
     findActive(templateId: string): TemplateRun | undefined {
       return active.get(templateId)?.run ?? undefined;

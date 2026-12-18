@@ -1,4 +1,5 @@
 import {
+  scheduleSchema,
   templateParamsSchema,
   templateSchema,
   type Template,
@@ -24,7 +25,11 @@ export async function listTemplates(
   // json_agg збирає рядки дій у масив, а «||» додає тип до параметрів.
   // FILTER потрібен для шаблону без дій: їх могло не лишитися після видалення пристрою.
   const result = await db.query<Template>(
-    `SELECT t.id, t.name, t.offline_policy AS "offlinePolicy",
+    `SELECT t.id, t.name, t.offline_policy AS "offlinePolicy", t.scene,
+       (
+         SELECT json_build_object('days', s.days, 'time', s.time, 'enabled', s.enabled)
+         FROM template_schedules s WHERE s.template_id = t.id
+       ) AS schedule,
        COALESCE(
          json_agg(
            json_build_object(
@@ -89,8 +94,8 @@ export function registerTemplates(app: FastifyInstance, db: pg.Pool, runs: Runs)
     const template = await withTransaction(db, async (client) => {
       if (!(await ownsDevices(client, user.id, body.data))) return undefined;
       const result = await client.query<{ id: string }>(
-        "INSERT INTO templates (user_id, name, offline_policy) VALUES ($1, $2, $3) RETURNING id",
-        [user.id, body.data.name, body.data.offlinePolicy],
+        "INSERT INTO templates (user_id, name, offline_policy, scene) VALUES ($1, $2, $3, $4) RETURNING id",
+        [user.id, body.data.name, body.data.offlinePolicy, body.data.scene],
       );
       const id = result.rows[0]!.id;
       await insertActions(client, id, body.data);
@@ -112,8 +117,8 @@ export function registerTemplates(app: FastifyInstance, db: pg.Pool, runs: Runs)
     const result = await withTransaction(db, async (client) => {
       if (!(await ownsDevices(client, user.id, body.data))) return "device_not_found";
       const updated = await client.query(
-        "UPDATE templates SET name = $1, offline_policy = $2 WHERE id = $3 AND user_id = $4",
-        [body.data.name, body.data.offlinePolicy, id, user.id],
+        "UPDATE templates SET name = $1, offline_policy = $2, scene = $3 WHERE id = $4 AND user_id = $5",
+        [body.data.name, body.data.offlinePolicy, body.data.scene, id, user.id],
       );
       if (updated.rowCount === 0) return "template_not_found";
       await client.query("DELETE FROM template_actions WHERE template_id = $1", [id]);
@@ -136,6 +141,24 @@ export function registerTemplates(app: FastifyInstance, db: pg.Pool, runs: Runs)
     if (result.rowCount === 0) return fail(reply, 404, "template_not_found");
     runs.templateRemoved(params.data.id);
     return reply.code(204).send();
+  });
+
+  app.put("/templates/:id/schedule", async (request, reply) => {
+    const user = await findUser(db, request);
+    if (!user) return fail(reply, 401, "unauthorized");
+    const params = templateParamsSchema.safeParse(request.params);
+    const body = scheduleSchema.safeParse(request.body);
+    if (!params.success || !body.success) return fail(reply, 400, "invalid_data");
+
+    const { days, time, enabled } = body.data;
+    const result = await db.query(
+      `INSERT INTO template_schedules (template_id, days, time, enabled)
+       SELECT id, $3, $4, $5 FROM templates WHERE id = $1 AND user_id = $2
+       ON CONFLICT (template_id) DO UPDATE SET days = $3, time = $4, enabled = $5`,
+      [params.data.id, user.id, days, time, enabled],
+    );
+    if (result.rowCount === 0) return fail(reply, 404, "template_not_found");
+    return body.data;
   });
 
   app.get("/templates/:id/runs", async (request, reply) => {
@@ -164,10 +187,11 @@ export function registerTemplates(app: FastifyInstance, db: pg.Pool, runs: Runs)
     if (!params.success) return fail(reply, 400, "invalid_data");
 
     const template = await withTransaction(db, async (client) => {
+      // Розклад не копіюємо, щоб копія не запускалася сама.
       // 42 символи назви разом із « (копія)» дають найбільшу довжину 50.
       const result = await client.query<{ id: string }>(
-        `INSERT INTO templates (user_id, name, offline_policy)
-         SELECT user_id, left(name, 42) || ' (копія)', offline_policy
+        `INSERT INTO templates (user_id, name, offline_policy, scene)
+         SELECT user_id, left(name, 42) || ' (копія)', offline_policy, scene
          FROM templates WHERE id = $1 AND user_id = $2 RETURNING id`,
         [params.data.id, user.id],
       );

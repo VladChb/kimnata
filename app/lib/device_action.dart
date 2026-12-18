@@ -1,3 +1,5 @@
+import 'screen_widget.dart';
+
 /// Дія, яку ПК може виконати. `sealed` означає, що всі варіанти описані
 /// в цьому файлі, тому компілятор перевірить, що `switch` охоплює їх усі.
 sealed class DeviceAction {
@@ -36,6 +38,16 @@ sealed class DeviceAction {
       case {'type': 'open_file', 'fileId': final String id}
           when json.length == 2:
         return LaunchAction(LaunchKind.file, id);
+      case {
+            'type': 'show_widget',
+            'widget': {'kind': 'none'} && final Map<Object?, Object?> widget,
+          }
+          when json.length == 2 && widget.length == 1:
+        return const ShowWidgetAction(null);
+      case {'type': 'show_widget', 'widget': final Object? widgetJson}
+          when json.length == 2:
+        final widget = ScreenWidget.tryParse(widgetJson);
+        return widget == null ? null : ShowWidgetAction(widget);
       default:
         return null;
     }
@@ -146,4 +158,18 @@ class PowerAction extends DeviceAction {
 
   @override
   Map<String, Object> toJson() => {'type': 'power', 'command': command.name};
+}
+
+/// Показує віджет на весь екран пристрою.
+class ShowWidgetAction extends DeviceAction {
+  const ShowWidgetAction(this.widget);
+
+  /// null ховає віджет.
+  final ScreenWidget? widget;
+
+  @override
+  Map<String, Object> toJson() => {
+    'type': 'show_widget',
+    'widget': widget?.toJson() ?? {'kind': 'none'},
+  };
 }

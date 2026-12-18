@@ -3,11 +3,16 @@ import 'package:material_ui/material_ui.dart';
 import '../action_text.dart';
 import '../device_action.dart';
 import '../room_connection.dart';
+import '../screen_widget.dart';
 import '../template.dart';
+import 'widget_form.dart';
 
 const _siteChoice = 'Відкрити сайт';
 const _launchChoice = 'Програма або файл';
 const _volumeChoice = 'Гучність';
+const _widgetChoice = 'Показати віджет';
+
+const _hideWidget = ShowWidgetAction(null);
 
 /// Дії без параметрів. Ключ — їхня назва у списку.
 final _simpleActions = {
@@ -17,6 +22,7 @@ final _simpleActions = {
     const MuteAction(true),
     const MuteAction(false),
     for (final command in PowerCommand.values) PowerAction(command),
+    _hideWidget,
   ])
     actionText(action, const []): action,
 };
@@ -43,6 +49,9 @@ class _TemplateActionScreenState extends State<TemplateActionScreen> {
   final _site = TextEditingController(text: 'https://');
   LaunchAction? _launch;
   double _level = 50;
+
+  /// null, доки форму віджета не заповнено.
+  ScreenWidget? _widget = ScreenWidget.defaultClock;
   late final _delay = TextEditingController(
     text: '${widget.initial?.delaySeconds ?? 0}',
   );
@@ -62,9 +71,30 @@ class _TemplateActionScreenState extends State<TemplateActionScreen> {
       case VolumeAction(:final level):
         _choice = _volumeChoice;
         _level = level.toDouble();
+      case ShowWidgetAction(:final widget?):
+        _choice = _widgetChoice;
+        _widget = widget;
       case final action:
         _choice = actionText(action, const []);
     }
+    _fixChoice();
+  }
+
+  bool get _isScreenOnly => widget.connection.pcs.any(
+    (pc) => pc.deviceId == _deviceId && pc.isScreenOnly,
+  );
+
+  List<String> get _choices => [
+    if (!_isScreenOnly) ...[_siteChoice, _launchChoice, _volumeChoice],
+    _widgetChoice,
+    // Телефон і планшет уміють лише показати або сховати віджет.
+    for (final MapEntry(key: text, value: action) in _simpleActions.entries)
+      if (!_isScreenOnly || action == _hideWidget) text,
+  ];
+
+  /// Вибраний пристрій може не вміти того, що було вибрано раніше.
+  void _fixChoice() {
+    if (!_choices.contains(_choice)) _choice = _widgetChoice;
   }
 
   /// Якщо ПК один, вибирати не треба.
@@ -80,15 +110,19 @@ class _TemplateActionScreenState extends State<TemplateActionScreen> {
       _siteChoice => OpenUrlAction.tryCreate(_site.text.trim()),
       _launchChoice => _launch,
       _volumeChoice => VolumeAction(_level.round()),
+      _widgetChoice => switch (_widget) {
+        final widget? => ShowWidgetAction(widget),
+        null => null,
+      },
       _ => _simpleActions[_choice],
     };
     if (deviceId == null) return _fail('Виберіть пристрій');
     if (action == null) {
-      return _fail(
-        _choice == _siteChoice
-            ? 'Адреса має починатися з https://'
-            : 'Виберіть програму або файл',
-      );
+      return _fail(switch (_choice) {
+        _siteChoice => 'Адреса має починатися з https://',
+        _widgetChoice => 'Заповніть налаштування віджета',
+        _ => 'Виберіть програму або файл',
+      });
     }
     if (delay == null || delay < 0 || delay > TemplateAction.maxDelaySeconds) {
       return _fail('Пауза має бути цілим числом від 0 до 3600 секунд');
@@ -129,8 +163,14 @@ class _TemplateActionScreenState extends State<TemplateActionScreen> {
                   hint: const Text('Виберіть пристрій'),
                   onChanged: (id) => setState(() {
                     // Програми й файли в кожного ПК свої.
-                    if (id != _deviceId) _launch = null;
+                    if (id != _deviceId) {
+                      _launch = null;
+                      if (_widget is! ClockWidget && _widget is! TimerWidget) {
+                        _widget = ScreenWidget.defaultClock;
+                      }
+                    }
                     _deviceId = id;
+                    _fixChoice();
                     _error = null;
                   }),
                   items: [
@@ -153,12 +193,7 @@ class _TemplateActionScreenState extends State<TemplateActionScreen> {
                     _error = null;
                   }),
                   items: [
-                    for (final choice in [
-                      _siteChoice,
-                      _launchChoice,
-                      _volumeChoice,
-                      ..._simpleActions.keys,
-                    ])
+                    for (final choice in _choices)
                       DropdownMenuItem(value: choice, child: Text(choice)),
                   ],
                 ),
@@ -203,6 +238,16 @@ class _TemplateActionScreenState extends State<TemplateActionScreen> {
         max: 100,
         onChanged: (value) => setState(() => _level = value),
       ),
+    ],
+    _widgetChoice => [
+      WidgetForm(
+        // Інший пристрій має інші фото, тому форму створюємо заново.
+        key: ValueKey(_deviceId),
+        initial: _widget ?? ScreenWidget.defaultClock,
+        items: pc?.items ?? const [],
+        onChanged: (widget) => setState(() => _widget = widget),
+      ),
+      const SizedBox(height: 16),
     ],
     _launchChoice => [..._buildLaunch(pc), const SizedBox(height: 16)],
     _ => const [],

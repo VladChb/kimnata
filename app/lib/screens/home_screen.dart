@@ -4,14 +4,22 @@ import 'package:material_ui/material_ui.dart';
 
 import '../account.dart';
 import '../api_client.dart';
-import '../device_action.dart';
 import '../error_text.dart';
 import '../room_connection.dart';
+import '../template.dart';
 import 'add_device_screen.dart';
-import 'device_dialogs.dart';
-import 'pc_card.dart';
+import 'remote_screen.dart';
+import 'room_view.dart';
+import 'template_run_screen.dart';
 import 'templates_screen.dart';
+import 'this_pc_screen.dart';
 
+RoomConnection connectRemote(Session session) => RoomConnection.controller(
+  serverUrl: session.serverUrl,
+  token: session.token,
+)..connect();
+
+/// Головний екран: намальована кімната, шаблони та вхід до решти екранів.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
@@ -19,207 +27,254 @@ class HomeScreen extends StatefulWidget {
     required this.session,
     required this.onLogout,
     this.onOpenThisPc,
+    this.connect = connectRemote,
   });
 
   final ApiClient api;
   final Session session;
   final VoidCallback onLogout;
 
-  /// null, якщо ця платформа не виконує команди ПК.
+  /// null, якщо ця платформа не може бути пристроєм.
   final VoidCallback? onOpenThisPc;
+
+  /// У тестах замінює справжнє з'єднання.
+  final RoomConnection Function(Session session) connect;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  final _site = TextEditingController(text: 'https://example.com');
-  RoomConnection? _connection;
+  /// Одне з'єднання для головного екрана, пульта й шаблонів.
+  late final RoomConnection _connection = widget.connect(widget.session);
+  List<Template> _templates = [];
+  String? _selectedId;
   String? _error;
+  bool _wasOnline = false;
 
-  RoomConnection _createConnection() => RoomConnection.controller(
-    serverUrl: widget.session.serverUrl,
-    token: widget.session.token,
-  )..connect();
-
-  void _connect() {
-    final connection = _createConnection();
-    setState(() {
-      _error = null;
-      _connection = connection;
-    });
+  @override
+  void initState() {
+    super.initState();
+    _wasOnline = _connection.isOnline;
+    _connection.addListener(_onConnectionChanged);
+    _loadTemplates();
   }
 
-  void _addDevice() {
-    // Відкриває екран поверх цього, стрілка «назад» з'являється сама.
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => AddDeviceScreen(
-          api: widget.api,
-          session: widget.session,
-          canScan: Platform.isAndroid,
-        ),
-      ),
-    );
+  void _onConnectionChanged() {
+    // Зв'язок повернувся: шаблони могли змінити на іншому пристрої.
+    if (_connection.isOnline && !_wasOnline) _loadTemplates();
+    _wasOnline = _connection.isOnline;
   }
 
-  Future<void> _openTemplates() async {
-    // З'єднання потрібне, щоб показати ПК та їхні програми.
-    final connection = _createConnection();
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => TemplatesScreen(
-          api: widget.api,
-          session: widget.session,
-          connection: connection,
-        ),
-      ),
-    );
-    connection.dispose();
-  }
-
-  void _disconnect() {
-    final connection = _connection;
-    setState(() {
-      _error = null;
-      _connection = null;
-    });
-    connection?.dispose();
-  }
-
-  void _openSite(RoomConnection connection, String deviceId) {
-    final action = OpenUrlAction.tryCreate(_site.text.trim());
-    setState(() {
-      _error = action == null ? 'Адреса має починатися з https://' : null;
-    });
-    if (action != null) connection.sendAction(deviceId, action);
-  }
-
-  Future<void> _rename(RemotePc pc) async {
-    final name = await askName(context, pc.name);
-    if (name == null || name == pc.name) return;
+  Future<void> _loadTemplates() async {
     final Session(:serverUrl, :token) = widget.session;
-    await _change(widget.api.renameDevice(serverUrl, token, pc.deviceId, name));
-  }
-
-  Future<void> _remove(RemotePc pc) async {
-    if (!await confirmDeviceRemoval(context, pc.name)) return;
-    final Session(:serverUrl, :token) = widget.session;
-    await _change(widget.api.removeDevice(serverUrl, token, pc.deviceId));
-  }
-
-  /// Новий список надішле сервер, тому тут показуємо лише помилку.
-  Future<void> _change(Future<void> request) async {
     String? error;
+    var templates = _templates;
     try {
-      await request;
+      templates = await widget.api.listTemplates(serverUrl, token);
     } on ApiException catch (exception) {
-      error = 'Помилка: ${errorText(exception.code)}';
+      error = 'Шаблони: ${errorText(exception.code)}';
     }
-    if (mounted) setState(() => _error = error);
+    if (!mounted) return;
+    setState(() {
+      _templates = templates;
+      _error = error;
+    });
+  }
+
+  /// Відкриває екран поверх цього, а після повернення оновлює шаблони.
+  Future<void> _open(Widget screen) async {
+    await Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => screen));
+    if (mounted) await _loadTemplates();
   }
 
   @override
   void dispose() {
-    _connection?.dispose();
-    _site.dispose();
+    _connection
+      ..removeListener(_onConnectionChanged)
+      ..dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final connection = _connection;
-    return PopScope(
-      // Пульт — не окремий екран, тому кнопку «назад» обробляємо самі:
-      // вона повертає в меню, а не закриває застосунок.
-      canPop: connection == null,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _disconnect();
-      },
-      child: Scaffold(
-        appBar: connection == null
-            ? AppBar(
-                title: const Text('Кімната'),
-                actions: [
-                  TextButton(
-                    onPressed: widget.onLogout,
-                    child: const Text('Вийти'),
-                  ),
-                ],
-              )
-            : AppBar(
-                leading: BackButton(onPressed: _disconnect),
-                title: const Text('Пульт'),
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Кімната'),
+        actions: [
+          TextButton(onPressed: widget.onLogout, child: const Text('Вийти')),
+        ],
+      ),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Center(
+            child: ConstrainedBox(
+              // На широкому вікні ПК малюнок не має займати все місце.
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: ListenableBuilder(
+                listenable: _connection,
+                builder: (context, _) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 16,
+                  children: [..._buildRoom(), ..._buildMenu()],
+                ),
               ),
-        body: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.all(24),
-            children: [
-              if (connection == null)
-                ..._buildStart()
-              else
-                // Перемальовує вміст після кожного notifyListeners().
-                ListenableBuilder(
-                  listenable: connection,
-                  builder: (context, _) => Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: 16,
-                    children: [
-                      Text(connection.message, textAlign: TextAlign.center),
-                      ..._buildRemote(connection),
-                    ],
-                  ),
-                ),
-              if (_error != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 16),
-                  child: Text(_error!, textAlign: TextAlign.center),
-                ),
-            ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  List<Widget> _buildStart() => [
-    Text(widget.session.email, textAlign: TextAlign.center),
-    const SizedBox(height: 24),
-    FilledButton(onPressed: _connect, child: const Text('Пульт')),
-    const SizedBox(height: 16),
-    OutlinedButton(onPressed: _openTemplates, child: const Text('Шаблони')),
-    const SizedBox(height: 16),
-    OutlinedButton(onPressed: _addDevice, child: const Text('Додати пристрій')),
-    if (widget.onOpenThisPc != null) ...[
-      const SizedBox(height: 16),
-      OutlinedButton(
-        onPressed: widget.onOpenThisPc,
-        child: const Text('Цей ПК'),
+  List<Widget> _buildRoom() {
+    final online = _connection.pcs.where((pc) => pc.isOnline);
+    final selected = _templates.where((t) => t.id == _selectedId).firstOrNull;
+    // Шаблон, який виконується зараз, важливіший за вибраний.
+    final running = _templates
+        .where((t) => _connection.runs[t.id]?.isRunning ?? false)
+        .firstOrNull;
+    final error = _error;
+    return [
+      RoomView(
+        scene: (running ?? selected)?.scene ?? RoomScene.day,
+        hasPc: online.any((pc) => !pc.isScreenOnly),
+        hasScreen: online.any((pc) => pc.isScreenOnly),
       ),
-    ],
-  ];
-
-  List<Widget> _buildRemote(RoomConnection connection) => [
-    TextField(
-      controller: _site,
-      keyboardType: TextInputType.url,
-      decoration: const InputDecoration(labelText: 'Адреса сайту'),
-    ),
-    // Без зв'язку із сервером статус невідомий, тому список порожній.
-    if (connection.isOnline && connection.pcs.isEmpty)
-      const Text(
-        'Ще немає пристроїв. Поверніться й натисніть «Додати пристрій»',
+      Text(
+        !_connection.isOnline
+            ? _connection.message
+            : _connection.pcs.isEmpty
+            ? 'Ще немає пристроїв. Натисніть «Додати пристрій».'
+            : 'Пристрої онлайн: ${online.length} з ${_connection.pcs.length}',
         textAlign: TextAlign.center,
       ),
-    for (final pc in connection.pcs)
-      PcCard(
-        // Ключ не дає повзунку перейти до іншого ПК, коли список змінився.
-        key: ValueKey(pc.deviceId),
-        pc: pc,
-        onAction: (action) => connection.sendAction(pc.deviceId, action),
-        onOpenSite: () => _openSite(connection, pc.deviceId),
-        onRename: () => _rename(pc),
-        onRemove: () => _remove(pc),
+      if (_templates.isNotEmpty) _buildTemplates(),
+      if (selected != null)
+        FilledButton.icon(
+          onPressed: () => _open(
+            TemplateRunScreen(
+              api: widget.api,
+              session: widget.session,
+              connection: _connection,
+              template: selected,
+              startNow: true,
+            ),
+          ),
+          icon: const Icon(Icons.play_arrow),
+          label: Text('Запустити «${selected.name}»'),
+        ),
+      if (error != null) Text(error, textAlign: TextAlign.center),
+    ];
+  }
+
+  Widget _buildTemplates() => SingleChildScrollView(
+    scrollDirection: Axis.horizontal,
+    child: Row(
+      spacing: 8,
+      children: [
+        for (final template in _templates)
+          _TemplateCircle(
+            template: template,
+            isSelected: template.id == _selectedId,
+            // Повторне натискання знімає вибір.
+            onTap: () => setState(() {
+              _selectedId = template.id == _selectedId ? null : template.id;
+            }),
+          ),
+      ],
+    ),
+  );
+
+  List<Widget> _buildMenu() => [
+    FilledButton.tonal(
+      onPressed: () => _open(
+        RemoteScreen(
+          api: widget.api,
+          session: widget.session,
+          connection: _connection,
+        ),
       ),
+      child: const Text('Пульт'),
+    ),
+    OutlinedButton(
+      onPressed: () => _open(
+        TemplatesScreen(
+          api: widget.api,
+          session: widget.session,
+          connection: _connection,
+        ),
+      ),
+      child: const Text('Шаблони'),
+    ),
+    OutlinedButton(
+      onPressed: () => _open(
+        AddDeviceScreen(
+          api: widget.api,
+          session: widget.session,
+          canScan: Platform.isAndroid,
+        ),
+      ),
+      child: const Text('Додати пристрій'),
+    ),
+    if (widget.onOpenThisPc != null)
+      OutlinedButton(
+        onPressed: widget.onOpenThisPc,
+        child: Text(thisDeviceLabel),
+      ),
+    Text(widget.session.email, textAlign: TextAlign.center),
   ];
+}
+
+/// Кругла кнопка шаблону з назвою під нею.
+class _TemplateCircle extends StatelessWidget {
+  const _TemplateCircle({
+    required this.template,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  final Template template;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: SizedBox(
+          width: 88,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Column(
+              spacing: 8,
+              children: [
+                CircleAvatar(
+                  radius: 28,
+                  backgroundColor: isSelected
+                      ? colors.primary
+                      : colors.primaryContainer,
+                  foregroundColor: isSelected
+                      ? colors.onPrimary
+                      : colors.onPrimaryContainer,
+                  child: Icon(sceneIcon(template.scene)),
+                ),
+                Text(
+                  template.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

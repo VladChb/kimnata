@@ -176,7 +176,7 @@ void main() {
         step('failed', error: 'sound_failed'),
         step('skipped', error: 'device_offline'),
       ]),
-      run('r2', 'cancelled', []),
+      {...run('r2', 'cancelled', []), 'scheduled': true},
       run('r1', 'interrupted', []),
     ];
     await open(tester);
@@ -191,6 +191,7 @@ void main() {
     expect(find.text('Ноутбук: пропущено: ПК не підключений'), findsOneWidget);
     expect(find.textContaining('Скасовано'), findsOneWidget);
     expect(find.textContaining('Перервано'), findsOneWidget);
+    expect(find.textContaining('за розкладом'), findsOneWidget);
   });
 
   testWidgets('уже запущений шаблон не запускається вдруге', (tester) async {

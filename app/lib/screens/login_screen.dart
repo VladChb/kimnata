@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../account.dart';
@@ -112,7 +114,11 @@ class _LoginScreenState extends State<LoginScreen> {
               const SizedBox(height: 16),
               TextButton(
                 onPressed: _isBusy ? null : widget.onOpenThisPc,
-                child: const Text('Підключити цей ПК без входу'),
+                child: Text(
+                  Platform.isAndroid
+                      ? 'Зробити екраном без входу'
+                      : 'Підключити цей ПК без входу',
+                ),
               ),
             ],
             if (_error != null)

@@ -25,6 +25,9 @@ abstract interface class SystemController {
   Future<Sound?> readSound();
 
   Future<void> controlPower(PowerCommand command);
+
+  /// Розгортає застосунок на весь екран для віджета або повертає назад.
+  Future<void> showScreen(bool isFull);
 }
 
 class SystemActionException implements Exception {

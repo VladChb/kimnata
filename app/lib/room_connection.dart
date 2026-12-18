@@ -8,17 +8,21 @@ import 'command_guard.dart';
 import 'device_action.dart';
 import 'error_text.dart';
 import 'launch_items.dart';
+import 'screen_widget.dart';
 import 'system_controller.dart';
 import 'template_run.dart';
 
 enum DeviceRole { controller, pc }
 
 /// Запис зі списку ПК. Шляху пульт не знає.
-typedef RemoteItem = ({String id, LaunchKind kind, String name});
+typedef RemoteItem = ({String id, LaunchKind kind, String name, bool isPhoto});
 
 typedef RemotePc = ({
   String deviceId,
   String name,
+
+  /// Телефон, планшет або браузер: показує віджети, а команд ПК не виконує.
+  bool isScreenOnly,
   bool isOnline,
 
   /// null, якщо ПК ще жодного разу не підключався.
@@ -78,7 +82,24 @@ class RoomConnection extends ChangeNotifier {
   final runs = <String, TemplateRun>{};
   String message = 'Підключення…';
 
-  late final io.Socket _socket;
+  /// Працює на пристрої: віджет, який зараз на екрані, або null.
+  ScreenWidget? shownWidget;
+
+  /// Шлях до фото для показаного віджета.
+  String? shownPhotoPath;
+
+  // Створюється під час першого звертання, а з'єднується в connect().
+  late final io.Socket _socket = io.io(
+    // Лише схема, адреса й порт: шлях після них Socket.IO вважає
+    // назвою окремого каналу, і сервер відхилив би з'єднання.
+    Uri.parse(serverUrl).origin,
+    io.OptionBuilder()
+        .setTransports(['websocket'])
+        .enableForceNew()
+        .disableAutoConnect()
+        .setAuth(_auth)
+        .build(),
+  );
   Timer? _retryTimer;
   Timer? _powerTimer;
   bool _isRemoved = false;
@@ -92,17 +113,6 @@ class RoomConnection extends ChangeNotifier {
   bool _disposed = false;
 
   void connect() {
-    _socket = io.io(
-      // Лише схема, адреса й порт: шлях після них Socket.IO вважає
-      // назвою окремого каналу, і сервер відхилив би з'єднання.
-      Uri.parse(serverUrl).origin,
-      io.OptionBuilder()
-          .setTransports(['websocket'])
-          .enableForceNew()
-          .disableAutoConnect()
-          .setAuth(_auth)
-          .build(),
-    );
     _socket.onConnect((_) {
       isOnline = true;
       _update('Підключено');
@@ -213,6 +223,10 @@ class RoomConnection extends ChangeNotifier {
             (
               deviceId: deviceId,
               name: name,
+              isScreenOnly: switch (device['platform']) {
+                'android' || 'web' => true,
+                _ => false,
+              },
               isOnline: isOnline,
               lastSeenAt: lastSeenAt == null
                   ? null
@@ -236,6 +250,7 @@ class RoomConnection extends ChangeNotifier {
                         id: id,
                         kind: LaunchKind.values.byName(kind),
                         name: name,
+                        isPhoto: item['isPhoto'] == true,
                       ),
               ],
             ),
@@ -277,10 +292,12 @@ class RoomConnection extends ChangeNotifier {
     try {
       switch (action) {
         case OpenUrlAction(:final url):
+          await hideWidget();
           await controller.openUrl(url);
         case LaunchAction(:final kind, :final id):
           final path = launchItems?.findPath(kind, id);
           if (path == null) return 'item_not_found';
+          await hideWidget();
           await controller.launch(kind, path);
         case SlidesAction(:final command):
           await controller.controlSlides(command);
@@ -298,6 +315,10 @@ class RoomConnection extends ChangeNotifier {
           _powerTimer = Timer(_powerDelay, () => _stopPc(controller, command));
         case PowerAction(:final command):
           await controller.controlPower(command);
+        case ShowWidgetAction(widget: null):
+          await hideWidget();
+        case ShowWidgetAction(:final widget?):
+          return await _showWidget(controller, widget);
         case null:
           return 'invalid_action';
       }
@@ -305,6 +326,36 @@ class RoomConnection extends ChangeNotifier {
     } on SystemActionException catch (exception) {
       return exception.message;
     }
+  }
+
+  Future<String?> _showWidget(
+    SystemController controller,
+    ScreenWidget widget,
+  ) async {
+    String? photoPath;
+    if (widget is PhotoWidget) {
+      final photo = launchItems?.items
+          .where(
+            (item) => item.id == widget.fileId && LaunchItems.isPhoto(item),
+          )
+          .firstOrNull;
+      if (photo == null) return 'item_not_found';
+      photoPath = photo.path;
+    }
+    shownPhotoPath = photoPath;
+    shownWidget = widget;
+    await controller.showScreen(true);
+    return null;
+  }
+
+  /// Ховає віджет за командою або коли його закрили на самому пристрої.
+  /// Відкрита програма чи сайт теж прибирає його, бо він поверх усіх вікон.
+  Future<void> hideWidget() async {
+    if (shownWidget == null) return;
+    shownWidget = null;
+    shownPhotoPath = null;
+    await systemController?.showScreen(false);
+    _update(message);
   }
 
   /// Пульт уже отримав відповідь, тому помилку видно лише на самому ПК.
@@ -336,7 +387,12 @@ class RoomConnection extends ChangeNotifier {
     _socket.emit('device:items', {
       'items': [
         for (final item in launchItems.items)
-          {'id': item.id, 'kind': item.kind.name, 'name': item.name},
+          {
+            'id': item.id,
+            'kind': item.kind.name,
+            'name': item.name,
+            'isPhoto': LaunchItems.isPhoto(item),
+          },
       ],
     });
   }
@@ -371,6 +427,7 @@ class RoomConnection extends ChangeNotifier {
     _retryTimer?.cancel();
     _powerTimer?.cancel();
     launchItems?.removeListener(_reportItems);
+    if (shownWidget != null) systemController?.showScreen(false);
     _socket.dispose();
     super.dispose();
   }

@@ -18,6 +18,13 @@ class LaunchItems extends ChangeNotifier {
   static const maxItems = 30;
   static const _storeKey = 'launchItems';
 
+  static const photoExtensions = {'jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'};
+
+  /// Чи можна показати цей файл віджетом «Фото».
+  static bool isPhoto(LaunchItem item) =>
+      item.kind == LaunchKind.file &&
+      photoExtensions.contains(item.path.split('.').last.toLowerCase());
+
   static const appExtensions = {'exe', 'lnk', 'desktop'};
 
   /// Такі «файли» насправді є програмами або командами оболонки.

@@ -40,6 +40,16 @@ Future<bool> confirmTemplateRun(BuildContext context, String name) => _confirm(
   button: 'Запустити',
 );
 
+Future<bool> confirmScheduledStop(BuildContext context, String name) =>
+    _confirm(
+      context,
+      title: 'Дозволити «$name» за розкладом?',
+      text:
+          'Шаблон присиплятиме або вимикатиме ПК сам, без запитання. '
+          'Незбережену роботу може бути втрачено.',
+      button: 'Дозволити',
+    );
+
 Future<bool> confirmTemplateRemoval(BuildContext context, String name) =>
     _confirm(
       context,

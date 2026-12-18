@@ -5,6 +5,35 @@ import { z } from "zod";
 
 const levelSchema = z.int().min(0).max(100);
 
+const colorSchema = z.string().regex(/^#[0-9A-F]{6}$/);
+const sizeSchema = z.enum(["small", "medium", "large"]);
+
+// Що показати на весь екран. Фото береться зі списку на самому пристрої.
+export const widgetSchema = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("clock"),
+    color: colorSchema,
+    background: colorSchema,
+    size: sizeSchema,
+  }),
+  z.strictObject({
+    kind: z.literal("timer"),
+    // Від секунди до доби.
+    seconds: z.int().min(1).max(86_400),
+    color: colorSchema,
+    background: colorSchema,
+    size: sizeSchema,
+  }),
+  z.strictObject({
+    kind: z.literal("photo"),
+    fileId: z.uuid(),
+    background: colorSchema,
+    size: sizeSchema,
+  }),
+  // Сховати віджет.
+  z.strictObject({ kind: z.literal("none") }),
+]);
+
 export const actionSchema = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("open_url"),
@@ -37,6 +66,10 @@ export const actionSchema = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("open_file"),
     fileId: z.uuid(),
+  }),
+  z.strictObject({
+    type: z.literal("show_widget"),
+    widget: widgetSchema,
   }),
 ]);
 
@@ -73,6 +106,8 @@ export const itemsSchema = z.strictObject({
         id: z.uuid(),
         kind: z.enum(["app", "file"]),
         name: z.string().min(1).max(50),
+        // Зображення можна показати віджетом «Фото».
+        isPhoto: z.boolean().optional(),
       }),
     )
     .max(30),

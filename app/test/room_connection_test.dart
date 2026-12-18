@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:kimnata/device_action.dart';
 import 'package:kimnata/launch_items.dart';
 import 'package:kimnata/room_connection.dart';
+import 'package:kimnata/screen_widget.dart';
 import 'package:kimnata/system_controller.dart';
 
 import 'fakes.dart';
@@ -54,6 +55,9 @@ class FakeSystemController implements SystemController {
     if (fail) throw const SystemActionException('power_failed');
     calls.add(command.name);
   }
+
+  @override
+  Future<void> showScreen(bool isFull) async => calls.add('screen $isFull');
 }
 
 const port = 3918;
@@ -261,6 +265,48 @@ void main() {
     await remote.sendAction(deviceId, LaunchAction(LaunchKind.file, item.id));
     await waitUntil(remote, () => remote.message.contains('вже немає'));
     expect(system.calls, hasLength(1));
+  });
+
+  test('віджет з\'являється, а сайт його ховає', () async {
+    final id = remote.pcs.single.deviceId;
+    const show = ShowWidgetAction(ScreenWidget.defaultClock);
+    await remote.sendAction(id, show);
+    await waitUntil(pc, () => pc.shownWidget != null);
+    expect(pc.shownWidget!.toJson(), ScreenWidget.defaultClock.toJson());
+
+    final site = OpenUrlAction.tryCreate('https://example.com')!;
+    await remote.sendAction(id, site);
+    await waitUntil(pc, () => pc.shownWidget == null);
+    // Команда «сховати», коли нічого не показано, нічого не змінює.
+    remote.message = '';
+    await remote.sendAction(id, const ShowWidgetAction(null));
+    await waitUntil(remote, () => remote.message == 'ПК виконав команду');
+    expect(system.calls, [
+      'screen true',
+      'screen false',
+      'url https://example.com',
+    ]);
+  });
+
+  test('фото береться лише зі списку самого пристрою', () async {
+    await launchItems.add(LaunchKind.file, r'C:\Docs\Море.JPG');
+    await launchItems.add(LaunchKind.file, r'C:\Docs\Захист.pptx');
+    await waitUntil(remote, () => remote.pcs.single.items.length == 2);
+    final items = remote.pcs.single.items;
+    final photo = items.singleWhere((item) => item.isPhoto);
+    final document = items.singleWhere((item) => !item.isPhoto);
+    expect(photo.name, 'Море');
+
+    final id = remote.pcs.single.deviceId;
+    ShowWidgetAction show(String fileId) => ShowWidgetAction(
+      PhotoWidget(fileId: fileId, background: 0, size: WidgetSize.large),
+    );
+    await remote.sendAction(id, show(document.id));
+    await waitUntil(remote, () => remote.message.contains('вже немає'));
+    expect(pc.shownWidget, isNull);
+    await remote.sendAction(id, show(photo.id));
+    await waitUntil(remote, () => remote.message == 'ПК виконав команду');
+    expect(pc.shownPhotoPath, r'C:\Docs\Море.JPG');
   });
 
   test('ПК дізнається свою назву з бази', () async {

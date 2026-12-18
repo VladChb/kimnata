@@ -7,10 +7,17 @@ import 'package:win32/win32.dart';
 import 'device_action.dart';
 import 'system_controller.dart';
 import 'windows_power.dart';
+import 'windows_screen.dart';
 import 'windows_volume.dart';
 
 /// Викликає функції Windows напряму, як P/Invoke у C#.
 class WindowsSystemController implements SystemController {
+  final _screen = WindowsScreen();
+
+  @override
+  Future<void> showScreen(bool isFull) async =>
+      isFull ? _screen.show() : _screen.hide();
+
   @override
   Future<void> openUrl(Uri url) async {
     if (!_open(url.toString())) {

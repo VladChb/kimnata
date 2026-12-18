@@ -9,6 +9,7 @@ import { handleErrors } from "./http.ts";
 import { registerPairing } from "./pairing.ts";
 import { registerRelay, type RelayServer } from "./relay.ts";
 import { registerTemplateRunner } from "./template-runner.ts";
+import { startScheduler } from "./template-scheduler.ts";
 import { registerTemplates } from "./templates.ts";
 
 interface AppOptions {
@@ -16,6 +17,9 @@ interface AppOptions {
   commandTimeoutMs?: number;
   deviceWaitMs?: number;
   attemptsPerMinute?: number;
+  // Часовий пояс розкладу. Без нього розклад не працює: так тести
+  // не запускають справжні шаблони з тієї самої бази.
+  scheduleTimeZone?: string;
   pingIntervalMs?: number;
   pingTimeoutMs?: number;
 }
@@ -26,6 +30,7 @@ export function buildApp({
   // Скільки шаблон чекає на офлайн-пристрій.
   deviceWaitMs = 120_000,
   attemptsPerMinute = 10,
+  scheduleTimeZone,
   // Разом це найдовший час, за який сервер помітить зникнення мережі: 15 секунд.
   pingIntervalMs = 10_000,
   pingTimeoutMs = 5_000,
@@ -52,6 +57,7 @@ export function buildApp({
     commandTimeoutMs,
   );
   const runner = registerTemplateRunner(io, db, relay, deviceWaitMs);
+  const scheduler = scheduleTimeZone && startScheduler(db, scheduleTimeZone, runner.start);
 
   app.get("/health", () => ({ status: "ok" }));
   void app.register(async (scope) => {
@@ -65,6 +71,7 @@ export function buildApp({
 
   // Закриваємо з'єднання Socket.IO до зупинки HTTP-сервера.
   app.addHook("preClose", async () => {
+    if (scheduler) scheduler.stop();
     runner.interruptAll();
     await io.close();
     await runner.flush();

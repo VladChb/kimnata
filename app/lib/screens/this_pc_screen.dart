@@ -1,7 +1,9 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../android_system_controller.dart';
 import '../device_pairing.dart';
 import '../error_text.dart';
 import '../launch_items.dart';
@@ -10,6 +12,11 @@ import '../room_connection.dart';
 import '../server_url.dart';
 import '../system_controller.dart';
 import 'launch_items_view.dart';
+import 'widget_view.dart';
+
+/// Телефон і планшет також можуть бути пристроєм: вони показують віджети.
+String get thisDeviceLabel =>
+    Platform.isAndroid ? 'Цей пристрій як екран' : 'Цей ПК';
 
 /// Підключає цей ПК за кодом, а потім виконує команди з пульта.
 class ThisPcScreen extends StatefulWidget {
@@ -40,7 +47,9 @@ class _ThisPcScreenState extends State<ThisPcScreen> {
         'http://192.168.0.229:3000',
   );
   late final _name = TextEditingController(
-    text: widget.pairing.device?.name ?? Platform.localHostname,
+    text:
+        widget.pairing.device?.name ??
+        (Platform.isAndroid ? 'Телефон' : Platform.localHostname),
   );
   RoomConnection? _connection;
   String? _problem;
@@ -50,6 +59,7 @@ class _ThisPcScreenState extends State<ThisPcScreen> {
     super.initState();
     widget.pairing.addListener(_onPairingChanged);
     _syncConnection();
+    if (Platform.isAndroid) AndroidSystemController.keepOn(true);
   }
 
   void _onPairingChanged() => setState(_syncConnection);
@@ -94,6 +104,7 @@ class _ThisPcScreenState extends State<ThisPcScreen> {
 
   @override
   void dispose() {
+    if (Platform.isAndroid) AndroidSystemController.keepOn(false);
     widget.pairing.removeListener(_onPairingChanged);
     _connection?.dispose();
     _address.dispose();
@@ -101,8 +112,50 @@ class _ThisPcScreenState extends State<ThisPcScreen> {
     super.dispose();
   }
 
+  /// Кнопка «назад» спершу ховає віджет, а потім закриває екран.
+  void _back() {
+    final connection = _connection;
+    if (connection?.shownWidget == null) return _close();
+    connection?.hideWidget();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final connection = _connection;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _back();
+      },
+      child: connection == null
+          ? _buildPage(context)
+          : ListenableBuilder(
+              listenable: connection,
+              builder: (context, _) => connection.shownWidget == null
+                  ? _buildPage(context)
+                  : _buildWidget(connection),
+            ),
+    );
+  }
+
+  /// Віджет на весь екран. Закрити його можна натисканням або клавішею Esc.
+  Widget _buildWidget(RoomConnection connection) => CallbackShortcuts(
+    bindings: {
+      const SingleActivator(LogicalKeyboardKey.escape): connection.hideWidget,
+    },
+    child: Focus(
+      autofocus: true,
+      child: GestureDetector(
+        onTap: connection.hideWidget,
+        child: WidgetView(
+          widget: connection.shownWidget!,
+          photoPath: connection.shownPhotoPath,
+        ),
+      ),
+    ),
+  );
+
+  Widget _buildPage(BuildContext context) {
     final connection = _connection;
     final code = widget.pairing.code;
     final error = widget.pairing.error;
@@ -110,7 +163,7 @@ class _ThisPcScreenState extends State<ThisPcScreen> {
         _problem ?? (error == null ? null : 'Помилка: ${errorText(error)}');
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Цей ПК'),
+        title: Text(thisDeviceLabel),
         leading: BackButton(onPressed: _close),
       ),
       body: SafeArea(
@@ -144,7 +197,11 @@ class _ThisPcScreenState extends State<ThisPcScreen> {
     const SizedBox(height: 16),
     TextField(
       controller: _name,
-      decoration: const InputDecoration(labelText: 'Назва цього ПК'),
+      decoration: InputDecoration(
+        labelText: Platform.isAndroid
+            ? 'Назва цього пристрою'
+            : 'Назва цього ПК',
+      ),
     ),
     const SizedBox(height: 24),
     FilledButton(
@@ -155,7 +212,7 @@ class _ThisPcScreenState extends State<ThisPcScreen> {
 
   List<Widget> _buildCode(String code) => [
     const Text(
-      'На телефоні натисніть «Додати пристрій», '
+      'На телефоні власника натисніть «Додати пристрій», '
       'скануйте QR-код або введіть код:',
       textAlign: TextAlign.center,
     ),
@@ -188,13 +245,22 @@ class _ThisPcScreenState extends State<ThisPcScreen> {
       style: Theme.of(context).textTheme.titleLarge,
     ),
     const SizedBox(height: 16),
-    ListenableBuilder(
-      listenable: connection,
-      builder: (context, _) =>
-          Text(connection.message, textAlign: TextAlign.center),
-    ),
+    Text(connection.message, textAlign: TextAlign.center),
     const SizedBox(height: 24),
-    LaunchItemsView(launchItems: widget.launchItems),
+    if (Platform.isAndroid)
+      const Padding(
+        padding: EdgeInsets.only(bottom: 24),
+        child: Text(
+          'Лишіть цей екран відкритим: віджет з\'явиться тут. '
+          'Натисніть на віджет, щоб закрити його.',
+          textAlign: TextAlign.center,
+        ),
+      ),
+    LaunchItemsView(
+      launchItems: widget.launchItems,
+      photosOnly: Platform.isAndroid,
+      pick: Platform.isAndroid ? pickPhotoPath : pickLaunchPath,
+    ),
     const SizedBox(height: 48),
     OutlinedButton(
       onPressed: widget.pairing.forget,

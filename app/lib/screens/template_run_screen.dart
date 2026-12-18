@@ -170,7 +170,10 @@ class _TemplateRunScreenState extends State<TemplateRunScreen> {
                 initiallyExpanded: index == 0,
                 tilePadding: EdgeInsets.zero,
                 title: Text(run.stateText),
-                subtitle: Text(dateTimeText(run.startedAt)),
+                subtitle: Text(
+                  dateTimeText(run.startedAt) +
+                      (run.isScheduled ? ', за розкладом' : ''),
+                ),
                 children: [for (final step in run.steps) _buildStep(step)],
               ),
           ],

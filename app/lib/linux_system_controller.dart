@@ -52,6 +52,18 @@ class LinuxSystemController implements SystemController {
   }
 
   @override
+  Future<void> showScreen(bool isFull) async {
+    if (!isFull) return;
+    try {
+      // Виводить вікно застосунку наперед. Якщо не вийшло, віджет однаково
+      // показано, тому помилку не повідомляємо.
+      await run('xdotool', ['search', '--pid', '$pid', 'windowactivate']);
+    } on ProcessException {
+      return;
+    }
+  }
+
+  @override
   Future<void> controlSlides(SlideCommand command) async {
     // Wayland не дозволяє одній програмі натискати клавіші в іншій.
     if (_sessionType == 'wayland') {

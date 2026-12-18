@@ -5,9 +5,12 @@ import '../api_client.dart';
 import '../error_text.dart';
 import '../room_connection.dart';
 import '../template.dart';
+import '../template_examples.dart';
 import 'device_dialogs.dart';
+import 'room_view.dart';
 import 'template_editor_screen.dart';
 import 'template_run_screen.dart';
+import 'template_schedule_screen.dart';
 
 /// Список шаблонів власника.
 class TemplatesScreen extends StatefulWidget {
@@ -69,6 +72,23 @@ class _TemplatesScreenState extends State<TemplatesScreen> {
     if (isSaved ?? false) await _load();
   }
 
+  Future<void> _editSchedule(Template template) async {
+    final isSaved = await Navigator.of(context).push(
+      MaterialPageRoute<bool>(
+        builder: (_) => TemplateScheduleScreen(
+          template: template,
+          onSave: (schedule) => widget.api.saveSchedule(
+            widget.session.serverUrl,
+            widget.session.token,
+            template.id!,
+            schedule,
+          ),
+        ),
+      ),
+    );
+    if (isSaved ?? false) await _load();
+  }
+
   void _openRuns(Template template, {required bool startNow}) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -117,6 +137,28 @@ class _TemplatesScreenState extends State<TemplatesScreen> {
               child: const Text('Створити шаблон'),
             ),
             const SizedBox(height: 16),
+            const Text('Готові приклади'),
+            const SizedBox(height: 8),
+            // Прикладам потрібен список пристроїв, який надсилає сервер.
+            ListenableBuilder(
+              listenable: widget.connection,
+              builder: (context, _) => Wrap(
+                spacing: 8,
+                children: [
+                  for (final scene in exampleScenes)
+                    ActionChip(
+                      avatar: Icon(sceneIcon(scene)),
+                      label: Text(scene.label),
+                      onPressed: widget.connection.pcs.isEmpty
+                          ? null
+                          : () => _edit(
+                              exampleTemplate(scene, widget.connection.pcs),
+                            ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
             if (error != null) ...[
               Text(error, textAlign: TextAlign.center),
               TextButton(
@@ -134,7 +176,13 @@ class _TemplatesScreenState extends State<TemplatesScreen> {
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text(template.name),
-                subtitle: Text('Дій: ${template.actions.length}'),
+                subtitle: Text(
+                  'Дій: ${template.actions.length}'
+                  '${switch (template.schedule) {
+                    TemplateSchedule(isEnabled: true, :final text) => ' · $text',
+                    _ => '',
+                  }}',
+                ),
                 onTap: () => _edit(template),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -151,6 +199,10 @@ class _TemplatesScreenState extends State<TemplatesScreen> {
                         PopupMenuItem(
                           value: () => _openRuns(template, startNow: false),
                           child: const Text('Журнал'),
+                        ),
+                        PopupMenuItem(
+                          value: () => _editSchedule(template),
+                          child: const Text('Розклад'),
                         ),
                         PopupMenuItem(
                           value: () => _copy(template.id!),

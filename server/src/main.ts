@@ -4,7 +4,7 @@ import { createPool } from "./db.ts";
 
 const port = Number(process.env["PORT"] ?? 3000);
 const db = createPool(process.env["DATABASE_URL"]);
-const app = buildApp({ db });
+const app = buildApp({ db, scheduleTimeZone: process.env["TIME_ZONE"] ?? "Europe/Kyiv" });
 
 // 0.0.0.0 означає «слухати всі мережі», інакше телефон не підключиться.
 await app.listen({ port, host: "0.0.0.0" });

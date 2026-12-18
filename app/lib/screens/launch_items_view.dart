@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:uuid/uuid.dart';
 
 import '../device_action.dart';
 import '../error_text.dart';
@@ -31,18 +33,44 @@ Future<String?> pickLaunchPath(LaunchKind kind) async {
   return file?.path;
 }
 
+/// Вибирає фото на телефоні. Android дає лише тимчасову копію,
+/// тому переносимо її в папку застосунку.
+Future<String?> pickPhotoPath(LaunchKind _) async {
+  final photo = await openFile(
+    acceptedTypeGroups: [
+      XTypeGroup(
+        label: 'Фото',
+        extensions: LaunchItems.photoExtensions.toList(),
+        mimeTypes: const ['image/*'],
+      ),
+    ],
+  );
+  if (photo == null) return null;
+  final support = await getApplicationSupportDirectory();
+  // Окрема папка, щоб фото з однаковими назвами не замінили одне одне.
+  final folder = Directory('${support.path}/photos/${const Uuid().v4()}');
+  await folder.create(recursive: true);
+  final path = '${folder.path}/${photo.name}';
+  await photo.saveTo(path);
+  return path;
+}
+
 /// Список програм і файлів на екрані «Цей ПК».
 class LaunchItemsView extends StatefulWidget {
   const LaunchItemsView({
     super.key,
     required this.launchItems,
     this.pick = pickLaunchPath,
+    this.photosOnly = false,
   });
 
   final LaunchItems launchItems;
 
   /// У тестах замінює системне вікно вибору.
   final Future<String?> Function(LaunchKind kind) pick;
+
+  /// Телефон показує лише фото, програм і документів не відкриває.
+  final bool photosOnly;
 
   @override
   State<LaunchItemsView> createState() => _LaunchItemsViewState();
@@ -61,6 +89,18 @@ class _LaunchItemsViewState extends State<LaunchItemsView> {
     if (name != null) await _change(widget.launchItems.rename(item.id, name));
   }
 
+  Future<void> _remove(LaunchItem item) async {
+    await _change(widget.launchItems.remove(item.id));
+    // На телефоні це наша копія, тому видаляємо і її. Файли на ПК не чіпаємо.
+    final isRemoved = !widget.launchItems.items.contains(item);
+    if (!widget.photosOnly || !isRemoved) return;
+    try {
+      await File(item.path).parent.delete(recursive: true);
+    } on FileSystemException {
+      // Копії вже немає.
+    }
+  }
+
   Future<void> _change(Future<String?> change) async {
     final error = await change;
     if (mounted) setState(() => _error = error);
@@ -76,18 +116,28 @@ class _LaunchItemsViewState extends State<LaunchItemsView> {
         spacing: 16,
         children: [
           Text(
-            'Програми й файли для пульта',
+            widget.photosOnly
+                ? 'Фото для показу'
+                : 'Програми й файли для пульта',
             style: Theme.of(context).textTheme.titleMedium,
           ),
           if (widget.launchItems.items.isEmpty)
-            const Text('Додайте те, що хочете відкривати з телефона.'),
+            Text(
+              widget.photosOnly
+                  ? 'Додайте фото, які хочете показувати на цьому екрані.'
+                  : 'Додайте те, що хочете відкривати з телефона. '
+                        'Фото можна ще й показати на весь екран.',
+            ),
           for (final item in widget.launchItems.items) _buildItem(item),
           Row(
             spacing: 16,
             children: [
               for (final (label, kind) in [
-                ('Додати програму', LaunchKind.app),
-                ('Додати файл', LaunchKind.file),
+                if (!widget.photosOnly) ('Додати програму', LaunchKind.app),
+                (
+                  widget.photosOnly ? 'Додати фото' : 'Додати файл',
+                  LaunchKind.file,
+                ),
               ])
                 Expanded(
                   child: OutlinedButton(
@@ -112,7 +162,8 @@ class _LaunchItemsViewState extends State<LaunchItemsView> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(item.name),
-            Text(item.path, style: Theme.of(context).textTheme.bodySmall),
+            if (!widget.photosOnly)
+              Text(item.path, style: Theme.of(context).textTheme.bodySmall),
           ],
         ),
       ),
@@ -123,7 +174,7 @@ class _LaunchItemsViewState extends State<LaunchItemsView> {
       ),
       IconButton(
         tooltip: 'Прибрати зі списку',
-        onPressed: () => _change(widget.launchItems.remove(item.id)),
+        onPressed: () => _remove(item),
         icon: const Icon(Icons.delete),
       ),
     ],

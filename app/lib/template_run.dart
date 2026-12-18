@@ -64,6 +64,7 @@ class TemplateRun {
     required this.state,
     required this.startedAt,
     required this.steps,
+    required this.isScheduled,
   });
 
   final String id;
@@ -71,6 +72,9 @@ class TemplateRun {
   final RunState state;
   final DateTime startedAt;
   final List<RunStep> steps;
+
+  /// true, якщо запустив розклад, а не людина.
+  final bool isScheduled;
 
   bool get isRunning => state == RunState.running;
 
@@ -93,6 +97,7 @@ class TemplateRun {
         state: state,
         startedAt: startedAt,
         steps: steps,
+        isScheduled: json['scheduled'] == true,
       );
     }
     return null;
