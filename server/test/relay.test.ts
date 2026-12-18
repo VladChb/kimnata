@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { afterEach, beforeEach, test } from "node:test";
-import type { Sound } from "@kimnata/shared";
+import type { LaunchItem, Sound } from "@kimnata/shared";
 import { io, type Socket } from "socket.io-client";
 import { ids, SEEN_AT, startRelay } from "./helpers/relay-server.ts";
 
@@ -22,8 +22,8 @@ afterEach(async () => {
   await relay.close();
 });
 
-function status(deviceId: string, name: string, online: boolean, sound: Sound | null = null) {
-  return { deviceId, name, online, lastSeenAt: SEEN_AT, sound };
+function status(deviceId: string, name: string, online: boolean, sound: Sound | null = null, items: LaunchItem[] = []) {
+  return { deviceId, name, online, lastSeenAt: SEEN_AT, sound, items };
 }
 
 function connect(auth: object): Socket {
@@ -91,12 +91,15 @@ test("сервер відхиляє недозволені дії та не пе
     { type: "slides", command: "sideways" },
     { type: "media", command: "stop" },
     { type: "media" },
-    { type: "volume", level: -1 },
-    { type: "volume", level: 101 },
-    { type: "volume", level: 50.5 },
-    { type: "volume", level: "50" },
+    { type: "set_volume", level: -1 },
+    { type: "set_volume", level: 101 },
+    { type: "set_volume", level: 50.5 },
+    { type: "set_volume", level: "50" },
     { type: "mute", muted: 1 },
     { type: "power", command: "restart" },
+    { type: "open_app", appId: "calc.exe" },
+    { type: "open_app", path: "C:/Windows/System32/calc.exe" },
+    { type: "open_file", fileId: randomUUID(), path: "C:/secret.txt" },
     { ...next, extra: 1 },
   ];
   for (const action of badActions) {
@@ -111,19 +114,21 @@ test("сервер відхиляє недозволені дії та не пе
   assert.equal(received, 1);
 });
 
-test("чорний екран, музика, звук і живлення доходять до ПК", async () => {
+test("чорний екран, музика, звук, живлення, програми й файли доходять до ПК", async () => {
   const { pc, controller, deviceId } = await connectPair();
   for (const action of [
     { type: "slides", command: "black" },
     { type: "media", command: "play_pause" },
     { type: "media", command: "next" },
     { type: "media", command: "previous" },
-    { type: "volume", level: 0 },
-    { type: "volume", level: 100 },
+    { type: "set_volume", level: 0 },
+    { type: "set_volume", level: 100 },
     { type: "mute", muted: true },
     { type: "power", command: "lock" },
     { type: "power", command: "sleep" },
     { type: "power", command: "shutdown" },
+    { type: "open_app", appId: randomUUID() },
+    { type: "open_file", fileId: randomUUID() },
   ]) {
     const received = receive(pc, "command:execute");
     assert.deepEqual(await send(controller, "command:execute", { commandId: randomUUID(), deviceId, action }), { ok: true });
@@ -146,6 +151,29 @@ test("гучність ПК бачить лише його власник і л�
   const changed = receive(controller, "device:status");
   assert.deepEqual(await send(pc, "device:sound", sound), { ok: true });
   assert.deepEqual(await changed, { devices: [status(ids.pc, "ПК", true, sound)] });
+
+  const offline = receive(controller, "device:status");
+  pc.disconnect();
+  assert.deepEqual(await offline, { devices: [status(ids.pc, "ПК", false)] });
+});
+
+test("список програм бачить лише власник, а шлях сервер не приймає", async () => {
+  const { pc, controller } = await connectPair();
+  const stranger = connect({ token: "foreign-token" });
+  await receive(stranger, "device:status");
+  stranger.on("device:status", () => assert.fail("чужий пульт отримав список"));
+
+  const item: LaunchItem = { id: randomUUID(), kind: "file", name: "Захист" };
+  const withPath = { items: [{ ...item, path: "C:/Docs/Захист.pptx" }] };
+  const tooMany = { items: Array.from({ length: 31 }, () => item) };
+  for (const bad of [withPath, tooMany, { items: [{ ...item, kind: "shell" }] }, null]) {
+    assert.deepEqual(await send(pc, "device:items", bad), { ok: false, error: "invalid_data" });
+  }
+  assert.deepEqual(await send(controller, "device:items", { items: [item] }), { ok: false, error: "forbidden" });
+
+  const changed = receive(controller, "device:status");
+  assert.deepEqual(await send(pc, "device:items", { items: [item] }), { ok: true });
+  assert.deepEqual(await changed, { devices: [status(ids.pc, "ПК", true, null, [item])] });
 
   const offline = receive(controller, "device:status");
   pc.disconnect();

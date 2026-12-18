@@ -7,9 +7,13 @@ import 'package:uuid/uuid.dart';
 import 'command_guard.dart';
 import 'device_action.dart';
 import 'error_text.dart';
+import 'launch_items.dart';
 import 'system_controller.dart';
 
 enum DeviceRole { controller, pc }
+
+/// Запис зі списку ПК. Шляху пульт не знає.
+typedef RemoteItem = ({String id, LaunchKind kind, String name});
 
 typedef RemotePc = ({
   String deviceId,
@@ -21,6 +25,7 @@ typedef RemotePc = ({
 
   /// null, якщо ПК офлайн або ще не повідомив гучність.
   Sound? sound,
+  List<RemoteItem> items,
 });
 
 /// З'єднання із сервером. ChangeNotifier повідомляє екран про зміни,
@@ -30,6 +35,7 @@ class RoomConnection extends ChangeNotifier {
   RoomConnection.controller({required this.serverUrl, required String token})
     : role = DeviceRole.controller,
       systemController = null,
+      launchItems = null,
       onNameChanged = null,
       _auth = {'token': token};
 
@@ -38,6 +44,7 @@ class RoomConnection extends ChangeNotifier {
     required this.serverUrl,
     required String deviceKey,
     required SystemController this.systemController,
+    required LaunchItems this.launchItems,
     this.onNameChanged,
   }) : role = DeviceRole.pc,
        _auth = {'deviceKey': deviceKey};
@@ -53,6 +60,9 @@ class RoomConnection extends ChangeNotifier {
 
   /// null для пульта: він команди не виконує.
   final SystemController? systemController;
+
+  /// null для пульта. Програми й файли, які дозволив власник.
+  final LaunchItems? launchItems;
 
   /// Повідомляє ПК його назву з бази.
   final ValueChanged<String>? onNameChanged;
@@ -93,7 +103,9 @@ class RoomConnection extends ChangeNotifier {
       isOnline = true;
       _update('Підключено');
       _reportSound();
+      _reportItems();
     });
+    launchItems?.addListener(_reportItems);
     _socket.onDisconnect(
       (_) => _setOffline(_isRemoved ? _keyInvalid : "З'єднання втрачено"),
     );
@@ -188,6 +200,20 @@ class RoomConnection extends ChangeNotifier {
                 ),
                 _ => null,
               },
+              items: [
+                if (device['items'] case final List<Object?> items)
+                  for (final item in items)
+                    if (item case {
+                      'id': final String id,
+                      'kind': final String kind,
+                      'name': final String name,
+                    })
+                      (
+                        id: id,
+                        kind: LaunchKind.values.byName(kind),
+                        name: name,
+                      ),
+              ],
             ),
       ];
       _update(message);
@@ -228,6 +254,10 @@ class RoomConnection extends ChangeNotifier {
       switch (action) {
         case OpenUrlAction(:final url):
           await controller.openUrl(url);
+        case LaunchAction(:final kind, :final id):
+          final path = launchItems?.findPath(kind, id);
+          if (path == null) return 'item_not_found';
+          await controller.launch(kind, path);
         case SlidesAction(:final command):
           await controller.controlSlides(command);
         case MediaAction(:final command):
@@ -275,6 +305,18 @@ class RoomConnection extends ChangeNotifier {
     });
   }
 
+  /// Працює на ПК: повідомляє список без шляхів до файлів.
+  void _reportItems() {
+    final launchItems = this.launchItems;
+    if (launchItems == null || _disposed || !isOnline) return;
+    _socket.emit('device:items', {
+      'items': [
+        for (final item in launchItems.items)
+          {'id': item.id, 'kind': item.kind.name, 'name': item.name},
+      ],
+    });
+  }
+
   void _onResult(Object? data) {
     switch (data) {
       case {'ok': true}:
@@ -301,6 +343,7 @@ class RoomConnection extends ChangeNotifier {
     _disposed = true;
     _retryTimer?.cancel();
     _powerTimer?.cancel();
+    launchItems?.removeListener(_reportItems);
     _socket.dispose();
     super.dispose();
   }

@@ -13,20 +13,39 @@ import 'windows_volume.dart';
 class WindowsSystemController implements SystemController {
   @override
   Future<void> openUrl(Uri url) async {
+    if (!_open(url.toString())) {
+      throw const SystemActionException('open_url_failed');
+    }
+  }
+
+  @override
+  Future<void> launch(LaunchKind kind, String path) async {
+    // Для зниклого файлу Windows показала б власне вікно помилки на ПК,
+    // а людина дивиться на телефон.
+    if (!File(path).existsSync()) {
+      throw const SystemActionException('launch_failed');
+    }
+    // Windows сама вибирає: програму запускає, а файл відкриває
+    // програмою за замовчуванням.
+    if (!_open(path, folder: File(path).parent.path)) {
+      throw const SystemActionException('launch_failed');
+    }
+  }
+
+  /// Те саме, що подвійне натискання у Провіднику.
+  bool _open(String target, {String? folder}) {
     // Arena звільняє всю виділену пам'ять після завершення блоку.
-    using((arena) {
+    return using((arena) {
       final result = ShellExecute(
         null,
         arena.pcwstr('open'),
-        arena.pcwstr(url.toString()),
+        arena.pcwstr(target),
         null,
-        null,
+        folder == null ? null : arena.pcwstr(folder),
         SW_SHOWNORMAL,
       );
       // За документацією Windows успіх означає значення, більше за 32.
-      if (result.address <= 32) {
-        throw const SystemActionException('open_url_failed');
-      }
+      return result.address > 32;
     });
   }
 

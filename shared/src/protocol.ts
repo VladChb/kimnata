@@ -19,7 +19,7 @@ export const actionSchema = z.discriminatedUnion("type", [
     command: z.enum(["play_pause", "next", "previous"]),
   }),
   z.strictObject({
-    type: z.literal("volume"),
+    type: z.literal("set_volume"),
     level: levelSchema,
   }),
   z.strictObject({
@@ -29,6 +29,14 @@ export const actionSchema = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("power"),
     command: z.enum(["lock", "sleep", "shutdown"]),
+  }),
+  z.strictObject({
+    type: z.literal("open_app"),
+    appId: z.uuid(),
+  }),
+  z.strictObject({
+    type: z.literal("open_file"),
+    fileId: z.uuid(),
   }),
 ]);
 
@@ -56,9 +64,24 @@ export const soundSchema = z.strictObject({
   muted: z.boolean(),
 });
 
+// Програми й файли, які власник додав на самому ПК.
+// Шляху тут немає: strictObject відхилить навіть випадково надісланий.
+export const itemsSchema = z.strictObject({
+  items: z
+    .array(
+      z.strictObject({
+        id: z.uuid(),
+        kind: z.enum(["app", "file"]),
+        name: z.string().min(1).max(50),
+      }),
+    )
+    .max(30),
+});
+
 export type Action = z.infer<typeof actionSchema>;
 export type CommandResult = z.infer<typeof resultSchema>;
 export type Sound = z.infer<typeof soundSchema>;
+export type LaunchItem = z.infer<typeof itemsSchema>["items"][number];
 
 // Причина, з якої сервер відхилив з'єднання.
 export type ConnectError = "unauthorized" | "internal_error";

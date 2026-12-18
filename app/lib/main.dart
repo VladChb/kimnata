@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'account.dart';
 import 'api_client.dart';
 import 'device_pairing.dart';
+import 'launch_items.dart';
 import 'linux_system_controller.dart';
 import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
@@ -30,6 +31,7 @@ void main() {
       api: api,
       account: Account(api: api, store: store)..load(),
       pairing: DevicePairing(api: api, store: store)..load(),
+      launchItems: LaunchItems(store)..load(),
       systemController: createSystemController(),
     ),
   );
@@ -41,12 +43,14 @@ class KimnataApp extends StatelessWidget {
     required this.api,
     required this.account,
     required this.pairing,
+    required this.launchItems,
     this.systemController,
   });
 
   final ApiClient api;
   final Account account;
   final DevicePairing pairing;
+  final LaunchItems launchItems;
   final SystemController? systemController;
 
   @override
@@ -72,6 +76,7 @@ class KimnataApp extends StatelessWidget {
         api: api,
         account: account,
         pairing: pairing,
+        launchItems: launchItems,
         systemController: systemController,
       ),
     );
@@ -85,12 +90,14 @@ class StartScreen extends StatefulWidget {
     required this.api,
     required this.account,
     required this.pairing,
+    required this.launchItems,
     this.systemController,
   });
 
   final ApiClient api;
   final Account account;
   final DevicePairing pairing;
+  final LaunchItems launchItems;
   final SystemController? systemController;
 
   @override
@@ -119,6 +126,7 @@ class _StartScreenState extends State<StartScreen> {
           return ThisPcScreen(
             pairing: pairing,
             systemController: systemController,
+            launchItems: widget.launchItems,
             lastServerUrl: account.lastServerUrl,
             onClose: () => setState(() => _showThisPc = false),
           );

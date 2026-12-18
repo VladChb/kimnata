@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 /// Питає нову назву. Повертає null, якщо людина передумала.
-Future<String?> askDeviceName(BuildContext context, String currentName) =>
+Future<String?> askName(BuildContext context, String currentName) =>
     showDialog<String>(
       context: context,
       builder: (_) => _RenameDialog(currentName),

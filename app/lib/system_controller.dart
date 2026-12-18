@@ -9,6 +9,9 @@ typedef Sound = ({int level, bool isMuted});
 abstract interface class SystemController {
   Future<void> openUrl(Uri url);
 
+  /// Відкриває програму або файл. [path] береться лише зі списку на ПК.
+  Future<void> launch(LaunchKind kind, String path);
+
   Future<void> controlSlides(SlideCommand command);
 
   Future<void> controlMedia(MediaCommand command);

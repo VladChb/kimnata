@@ -107,6 +107,23 @@ void main() {
     );
   });
 
+  test('програми запускає gio, а файли відкриває xdg-open', () async {
+    final controller = create();
+    await controller.launch(
+      LaunchKind.app,
+      '/usr/share/applications/a.desktop',
+    );
+    await controller.launch(LaunchKind.file, '/home/me/Мій захист; rm.odp');
+    expect(calls, [
+      ['gio', 'launch', '/usr/share/applications/a.desktop'],
+      ['xdg-open', '/home/me/Мій захист; rm.odp'],
+    ]);
+    await expectLater(
+      create(exitCode: 2).launch(LaunchKind.file, '/немає'),
+      failsWith('launch_failed'),
+    );
+  });
+
   test('помилки програм не губляться', () async {
     final controller = create(exitCode: 1);
     await expectLater(

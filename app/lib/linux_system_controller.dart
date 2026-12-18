@@ -23,19 +23,31 @@ class LinuxSystemController implements SystemController {
   final String? _sessionType;
 
   @override
-  Future<void> openUrl(Uri url) async {
+  Future<void> openUrl(Uri url) =>
+      _open('xdg-open', [url.toString()], 'open_url_failed');
+
+  @override
+  Future<void> launch(LaunchKind kind, String path) => switch (kind) {
+    // Програми в Linux додають ярликами .desktop, їх запускає gio.
+    LaunchKind.app => _open('gio', ['launch', path], 'launch_failed'),
+    LaunchKind.file => _open('xdg-open', [path], 'launch_failed'),
+  };
+
+  Future<void> _open(
+    String program,
+    List<String> arguments,
+    String errorCode,
+  ) async {
     try {
-      // Іноді xdg-open чекає, доки закриють браузер.
-      // Якщо за 3 секунди помилки немає, вважаємо, що сайт відкрито.
-      final result = await run('xdg-open', [url.toString()]).timeout(
+      // Іноді команда чекає, доки закриють відкрите вікно.
+      // Якщо за 3 секунди помилки немає, вважаємо, що все відкрито.
+      final result = await run(program, arguments).timeout(
         const Duration(seconds: 3),
         onTimeout: () => ProcessResult(0, 0, '', ''),
       );
-      if (result.exitCode != 0) {
-        throw const SystemActionException('open_url_failed');
-      }
+      if (result.exitCode != 0) throw SystemActionException(errorCode);
     } on ProcessException {
-      throw const SystemActionException('open_url_failed');
+      throw SystemActionException(errorCode);
     }
   }
 

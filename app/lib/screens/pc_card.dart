@@ -4,6 +4,7 @@ import '../device_action.dart';
 import '../last_seen_text.dart';
 import '../room_connection.dart';
 import 'device_dialogs.dart';
+import 'launch_items_view.dart';
 import 'sound_controls.dart';
 
 /// Один ПК на пульті: назва, статус і кнопки команд.
@@ -70,6 +71,22 @@ class PcCard extends StatelessWidget {
           onPressed: pc.isOnline ? onOpenSite : null,
           child: const Text('Відкрити сайт'),
         ),
+        if (pc.items.isNotEmpty) ...[
+          const Text('Програми й файли'),
+          // Wrap переносить кнопки на новий рядок, коли бракує місця.
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final item in pc.items)
+                OutlinedButton.icon(
+                  onPressed: _send(LaunchAction(item.kind, item.id)),
+                  icon: Icon(launchIcon(item.kind)),
+                  label: Text(item.name),
+                ),
+            ],
+          ),
+        ],
         Row(
           spacing: 16,
           children: [

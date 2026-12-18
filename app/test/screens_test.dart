@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kimnata/account.dart';
 import 'package:kimnata/device_action.dart';
 import 'package:kimnata/device_pairing.dart';
+import 'package:kimnata/launch_items.dart';
 import 'package:kimnata/main.dart';
 import 'package:kimnata/qr_code.dart';
 import 'package:kimnata/system_controller.dart';
@@ -12,6 +13,9 @@ import 'fakes.dart';
 class _FakeController implements SystemController {
   @override
   Future<void> openUrl(Uri url) async {}
+
+  @override
+  Future<void> launch(LaunchKind kind, String path) async {}
 
   @override
   Future<void> controlSlides(SlideCommand command) async {}
@@ -45,6 +49,7 @@ void main() {
         api: server.api,
         account: account,
         pairing: pairing,
+        launchItems: LaunchItems(store),
         systemController: controller,
       ),
     );

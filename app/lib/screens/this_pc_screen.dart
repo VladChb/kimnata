@@ -4,10 +4,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../device_pairing.dart';
 import '../error_text.dart';
+import '../launch_items.dart';
 import '../qr_code.dart';
 import '../room_connection.dart';
 import '../server_url.dart';
 import '../system_controller.dart';
+import 'launch_items_view.dart';
 
 /// Підключає цей ПК за кодом, а потім виконує команди з пульта.
 class ThisPcScreen extends StatefulWidget {
@@ -15,12 +17,14 @@ class ThisPcScreen extends StatefulWidget {
     super.key,
     required this.pairing,
     required this.systemController,
+    required this.launchItems,
     required this.onClose,
     this.lastServerUrl,
   });
 
   final DevicePairing pairing;
   final SystemController systemController;
+  final LaunchItems launchItems;
   final VoidCallback onClose;
   final String? lastServerUrl;
 
@@ -61,6 +65,7 @@ class _ThisPcScreenState extends State<ThisPcScreen> {
         serverUrl: device.serverUrl,
         deviceKey: device.key,
         systemController: widget.systemController,
+        launchItems: widget.launchItems,
         onNameChanged: widget.pairing.updateName,
       )..connect();
     }
@@ -189,6 +194,8 @@ class _ThisPcScreenState extends State<ThisPcScreen> {
           Text(connection.message, textAlign: TextAlign.center),
     ),
     const SizedBox(height: 24),
+    LaunchItemsView(launchItems: widget.launchItems),
+    const SizedBox(height: 48),
     OutlinedButton(
       onPressed: widget.pairing.forget,
       child: const Text('Підключити знову'),

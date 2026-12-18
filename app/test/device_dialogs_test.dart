@@ -28,7 +28,7 @@ void main() {
     String? name;
     await open(
       tester,
-      (context) async => name = await askDeviceName(context, 'Laptop'),
+      (context) async => name = await askName(context, 'Laptop'),
     );
     // Порожню назву зберегти не можна.
     await tester.enterText(find.byType(TextField), '  ');

@@ -22,7 +22,7 @@ sealed class DeviceAction {
         }
         return null;
       // `int` відхиляє дробові числа й текст.
-      case {'type': 'volume', 'level': final int level}
+      case {'type': 'set_volume', 'level': final int level}
           when json.length == 2 && level >= 0 && level <= 100:
         return VolumeAction(level);
       case {'type': 'mute', 'muted': final bool isMuted} when json.length == 2:
@@ -31,6 +31,11 @@ sealed class DeviceAction {
           when json.length == 2:
         final command = PowerCommand.values.asNameMap()[code];
         return command == null ? null : PowerAction(command);
+      case {'type': 'open_app', 'appId': final String id} when json.length == 2:
+        return LaunchAction(LaunchKind.app, id);
+      case {'type': 'open_file', 'fileId': final String id}
+          when json.length == 2:
+        return LaunchAction(LaunchKind.file, id);
       default:
         return null;
     }
@@ -92,7 +97,7 @@ class VolumeAction extends DeviceAction {
   final int level;
 
   @override
-  Map<String, Object> toJson() => {'type': 'volume', 'level': level};
+  Map<String, Object> toJson() => {'type': 'set_volume', 'level': level};
 }
 
 /// Каже «вимкнути» або «увімкнути», а не «перемкнути»: так результат
@@ -104,6 +109,24 @@ class MuteAction extends DeviceAction {
 
   @override
   Map<String, Object> toJson() => {'type': 'mute', 'muted': isMuted};
+}
+
+enum LaunchKind { app, file }
+
+/// Відкриває програму або файл зі списку, складеного на самому ПК.
+class LaunchAction extends DeviceAction {
+  const LaunchAction(this.kind, this.id);
+
+  final LaunchKind kind;
+
+  /// Номер запису в списку. Шлях знає лише ПК.
+  final String id;
+
+  @override
+  Map<String, Object> toJson() => switch (kind) {
+    LaunchKind.app => {'type': 'open_app', 'appId': id},
+    LaunchKind.file => {'type': 'open_file', 'fileId': id},
+  };
 }
 
 enum PowerCommand {

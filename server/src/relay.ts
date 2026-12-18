@@ -1,10 +1,12 @@
 import {
   executeSchema,
+  itemsSchema,
   resultSchema,
   soundSchema,
   type CommandResult,
   type ConnectError,
   type ErrorCode,
+  type LaunchItem,
   type Reply,
   type Sound,
 } from "@kimnata/shared";
@@ -19,8 +21,9 @@ export interface DeviceStore {
 
 interface SocketData {
   client: Client;
-  // Гучність ПК. Зникає разом із з'єднанням, тому в базі її немає.
+  // Стан ПК. Зникає разом із з'єднанням, тому в базі його немає.
   sound?: Sound;
+  items?: LaunchItem[];
 }
 
 export type RelayServer = Server<DefaultEventsMap, DefaultEventsMap, DefaultEventsMap, SocketData>;
@@ -70,6 +73,7 @@ export function registerRelay(
           online: pcs.has(id),
           lastSeenAt,
           sound: pcs.get(id)?.data.sound ?? null,
+          items: pcs.get(id)?.data.items ?? [],
         }));
         io.to(controllersOf(userId)).emit("device:status", { devices });
       })
@@ -164,6 +168,15 @@ export function registerRelay(
       const sound = soundSchema.safeParse(data);
       if (!sound.success) return fail("invalid_data");
       socket.data.sound = sound.data;
+      sendStatus(client.userId);
+      return { ok: true };
+    });
+
+    handle("device:items", (data) => {
+      if (client.role !== "pc") return fail("forbidden");
+      const list = itemsSchema.safeParse(data);
+      if (!list.success) return fail("invalid_data");
+      socket.data.items = list.data.items;
       sendStatus(client.userId);
       return { ok: true };
     });

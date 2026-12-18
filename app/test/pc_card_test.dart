@@ -4,6 +4,9 @@ import 'package:kimnata/screens/pc_card.dart';
 import 'package:kimnata/system_controller.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// Найдовша дозволена назва: 50 символів.
+final longName = 'Презентація '.padRight(50, 'я');
+
 void main() {
   late List<Object> sent;
   setUp(() => sent = []);
@@ -14,7 +17,7 @@ void main() {
     Sound? sound = (level: 30, isMuted: false),
   }) {
     // Ширина невеликого телефона: кнопки мають поміститися.
-    tester.view.physicalSize = const Size(320, 1200);
+    tester.view.physicalSize = const Size(320, 1400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     return tester.pumpWidget(
@@ -30,6 +33,10 @@ void main() {
                   isOnline: isOnline,
                   lastSeenAt: null,
                   sound: sound,
+                  items: [
+                    (id: 'a1', kind: LaunchKind.app, name: 'PowerPoint'),
+                    (id: 'f1', kind: LaunchKind.file, name: longName),
+                  ],
                 ),
                 onAction: (action) => sent.add(action.toJson()),
                 onOpenSite: () => sent.add('site'),
@@ -134,6 +141,16 @@ void main() {
     }
   });
 
+  testWidgets('програма й файл надсилають лише свій номер', (tester) async {
+    await show(tester, isOnline: true);
+    await tester.tap(find.text('PowerPoint'));
+    await tester.tap(find.text(longName));
+    expect(sent, [
+      {'type': 'open_app', 'appId': 'a1'},
+      {'type': 'open_file', 'fileId': 'f1'},
+    ]);
+  });
+
   testWidgets('блокування не перепитує', (tester) async {
     await show(tester, isOnline: true);
     await tester.tap(find.text('Заблокувати'));
@@ -149,7 +166,7 @@ void main() {
     await tapCommands(tester);
     await tester.tap(find.text('Відкрити сайт'));
     await tester.tap(find.text('Вимкнути звук'));
-    for (final label in ['Заблокувати', 'Сон', 'Вимкнути ПК']) {
+    for (final label in ['PowerPoint', 'Заблокувати', 'Сон', 'Вимкнути ПК']) {
       await tester.tap(find.text(label));
       await tester.pumpAndSettle();
     }

@@ -5,8 +5,11 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:kimnata/device_action.dart';
+import 'package:kimnata/launch_items.dart';
 import 'package:kimnata/room_connection.dart';
 import 'package:kimnata/system_controller.dart';
+
+import 'fakes.dart';
 
 /// Записує виклики замість справжніх дій у системі.
 class FakeSystemController implements SystemController {
@@ -18,6 +21,10 @@ class FakeSystemController implements SystemController {
     if (fail) throw const SystemActionException('open_url_failed');
     calls.add('url $url');
   }
+
+  @override
+  Future<void> launch(LaunchKind kind, String path) async =>
+      calls.add('${kind.name} $path');
 
   @override
   Future<void> controlSlides(SlideCommand command) async =>
@@ -85,16 +92,19 @@ Future<void> waitUntil(RoomConnection connection, bool Function() condition) {
 void main() {
   late Process server;
   late FakeSystemController system;
+  late LaunchItems launchItems;
   late RoomConnection pc;
   late RoomConnection remote;
 
   setUp(() async {
     server = await startServer();
     system = FakeSystemController();
+    launchItems = LaunchItems(FakeSecretStore());
     pc = RoomConnection.pc(
       serverUrl: 'http://127.0.0.1:$port',
       deviceKey: 'pc-key',
       systemController: system,
+      launchItems: launchItems,
     )..connect();
     remote = RoomConnection.controller(
       serverUrl: 'http://127.0.0.1:$port',
@@ -142,6 +152,7 @@ void main() {
       serverUrl: 'http://127.0.0.1:$port',
       deviceKey: 'unknown',
       systemController: system,
+      launchItems: launchItems,
     )..connect();
     addTearDown(badPc.dispose);
     await waitUntil(badRemote, () => badRemote.message.contains('не діє'));
@@ -175,6 +186,7 @@ void main() {
       serverUrl: 'http://127.0.0.1:$port',
       deviceKey: 'pc-key',
       systemController: system,
+      launchItems: launchItems,
     )..connect();
     await waitUntil(remote, () => remote.pcs.single.isOnline);
   });
@@ -228,6 +240,29 @@ void main() {
     await waitUntil(pc, () => pc.message.contains('не зміг'));
   });
 
+  test('пульт відкриває лише те, що є у списку ПК', () async {
+    const path = r'C:\Docs\Захист.pptx';
+    expect(await launchItems.add(LaunchKind.file, path), isNull);
+    await waitUntil(remote, () => remote.pcs.single.items.isNotEmpty);
+    final deviceId = remote.pcs.single.deviceId;
+    final item = remote.pcs.single.items.single;
+    expect((item.kind, item.name), (LaunchKind.file, 'Захист'));
+    await remote.sendAction(deviceId, LaunchAction(LaunchKind.file, item.id));
+    await waitUntil(remote, () => remote.message == 'ПК виконав команду');
+    expect(system.calls, ['file $path']);
+
+    // Файл не можна запустити під виглядом програми.
+    await remote.sendAction(deviceId, LaunchAction(LaunchKind.app, item.id));
+    await waitUntil(remote, () => remote.message.contains('вже немає'));
+
+    await launchItems.remove(item.id);
+    await waitUntil(remote, () => remote.pcs.single.items.isEmpty);
+    remote.message = '';
+    await remote.sendAction(deviceId, LaunchAction(LaunchKind.file, item.id));
+    await waitUntil(remote, () => remote.message.contains('вже немає'));
+    expect(system.calls, hasLength(1));
+  });
+
   test('ПК дізнається свою назву з бази', () async {
     final name = Completer<String>();
     pc.dispose();
@@ -235,6 +270,7 @@ void main() {
       serverUrl: 'http://127.0.0.1:$port',
       deviceKey: 'pc-key',
       systemController: system,
+      launchItems: launchItems,
       onNameChanged: name.complete,
     )..connect();
     expect(await name.future.timeout(const Duration(seconds: 15)), 'ПК');

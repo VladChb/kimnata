@@ -75,7 +75,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _rename(RemotePc pc) async {
-    final name = await askDeviceName(context, pc.name);
+    final name = await askName(context, pc.name);
     if (name == null || name == pc.name) return;
     final Session(:serverUrl, :token) = widget.session;
     await _change(widget.api.renameDevice(serverUrl, token, pc.deviceId, name));
