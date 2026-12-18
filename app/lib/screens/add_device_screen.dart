@@ -3,13 +3,23 @@ import 'package:material_ui/material_ui.dart';
 import '../account.dart';
 import '../api_client.dart';
 import '../error_text.dart';
+import '../pairing_code.dart';
+import 'scan_screen.dart';
 
 /// Власник вводить код із нового пристрою та підтверджує підключення.
 class AddDeviceScreen extends StatefulWidget {
-  const AddDeviceScreen({super.key, required this.api, required this.session});
+  const AddDeviceScreen({
+    super.key,
+    required this.api,
+    required this.session,
+    required this.canScan,
+  });
 
   final ApiClient api;
   final Session session;
+
+  /// Сканер працює лише на телефоні.
+  final bool canScan;
 
   @override
   State<AddDeviceScreen> createState() => _AddDeviceScreenState();
@@ -28,9 +38,12 @@ class _AddDeviceScreenState extends State<AddDeviceScreen> {
   late final _token = widget.session.token;
 
   Future<void> _find() async {
-    final code = _input.text.replaceAll(RegExp(r'[\s-]'), '');
-    if (code.length != 8) {
-      return setState(() => _message = 'Код має містити 8 символів');
+    final code = parsePairingCode(_input.text);
+    if (code == null) {
+      return setState(
+        () => _message =
+            'Код має 8 символів. У ньому не буває 0, 1 та літер O, I, L',
+      );
     }
     await _run(() async {
       final found = await widget.api.lookupDevice(_url, _token, code);
@@ -39,6 +52,15 @@ class _AddDeviceScreenState extends State<AddDeviceScreen> {
         _found = found;
       };
     });
+  }
+
+  Future<void> _scan() async {
+    final code = await Navigator.of(context)
+        .push(MaterialPageRoute<String>(builder: (_) => const ScanScreen()));
+    if (code == null || !mounted) return;
+    _input.text = code;
+    // Лише показує пристрій. Підтвердити його має власник.
+    await _find();
   }
 
   Future<void> _confirm() => _run(() async {
@@ -112,6 +134,13 @@ class _AddDeviceScreenState extends State<AddDeviceScreen> {
     ),
     const SizedBox(height: 24),
     FilledButton(onPressed: _isBusy ? null : _find, child: const Text('Далі')),
+    if (widget.canScan) ...[
+      const SizedBox(height: 16),
+      OutlinedButton(
+        onPressed: _isBusy ? null : _scan,
+        child: const Text('Сканувати QR-код'),
+      ),
+    ],
   ];
 
   List<Widget> _buildFound(FoundDevice found) => [

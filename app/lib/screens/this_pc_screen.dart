@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../device_pairing.dart';
 import '../error_text.dart';
+import '../qr_code.dart';
 import '../room_connection.dart';
 import '../server_url.dart';
 import '../system_controller.dart';
@@ -148,7 +149,8 @@ class _ThisPcScreenState extends State<ThisPcScreen> {
 
   List<Widget> _buildCode(String code) => [
     const Text(
-      'На телефоні натисніть «Додати пристрій» і введіть код:',
+      'На телефоні натисніть «Додати пристрій», '
+      'скануйте QR-код або введіть код:',
       textAlign: TextAlign.center,
     ),
     const SizedBox(height: 24),
@@ -158,6 +160,9 @@ class _ThisPcScreenState extends State<ThisPcScreen> {
       textAlign: TextAlign.center,
       style: Theme.of(context).textTheme.displayMedium,
     ),
+    const SizedBox(height: 24),
+    // У QR-коді лише код. Таємний secret на екран не потрапляє.
+    Center(child: QrCodeView(code)),
     const SizedBox(height: 24),
     const Text(
       'Код діє 5 хвилин. Чекаю на підтвердження…',

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../account.dart';
@@ -46,8 +48,11 @@ class _HomeScreenState extends State<HomeScreen> {
     // Відкриває екран поверх цього, стрілка «назад» з'являється сама.
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) =>
-            AddDeviceScreen(api: widget.api, session: widget.session),
+        builder: (_) => AddDeviceScreen(
+          api: widget.api,
+          session: widget.session,
+          canScan: Platform.isAndroid,
+        ),
       ),
     );
   }

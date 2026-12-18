@@ -3,6 +3,7 @@ import 'package:kimnata/account.dart';
 import 'package:kimnata/device_action.dart';
 import 'package:kimnata/device_pairing.dart';
 import 'package:kimnata/main.dart';
+import 'package:kimnata/qr_code.dart';
 import 'package:kimnata/system_controller.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -82,6 +83,7 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(find.text('K7MP-4XRD'), findsOneWidget);
+    expect(tester.widget<QrCodeView>(find.byType(QrCodeView)).text, 'K7MP4XRD');
     expect(find.textContaining('pairing-secret'), findsNothing);
     expect(server.requests.single.body, contains('Робочий ПК'));
 
@@ -101,13 +103,15 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Додати пристрій'));
     await tester.pumpAndSettle();
+    // Тести йдуть на ПК, а там сканувати нічим.
+    expect(find.text('Сканувати QR-код'), findsNothing);
 
     server.requests.clear();
     final input = find.widgetWithText(TextField, 'Код із ПК');
     await tester.enterText(input, 'K7MP');
     await tester.tap(find.text('Далі'));
     await tester.pump();
-    expect(find.text('Код має містити 8 символів'), findsOneWidget);
+    expect(find.textContaining('Код має 8 символів'), findsOneWidget);
     expect(server.requests, isEmpty);
 
     server.reply = (_) =>
