@@ -86,6 +86,24 @@ class DevicePairing extends ChangeNotifier {
     _show();
   }
 
+  /// Власник перейменував цей ПК на телефоні.
+  Future<void> updateName(String name) async {
+    final current = device;
+    if (current == null || current.name == name) return;
+    device = (
+      serverUrl: current.serverUrl,
+      id: current.id,
+      name: name,
+      key: current.key,
+    );
+    notifyListeners();
+    try {
+      await _store.write('deviceName', name);
+    } on PlatformException {
+      // Не страшно: сервер надсилає назву після кожного підключення.
+    }
+  }
+
   /// Забуває ключ на цьому ПК, щоб підключити його знову.
   Future<void> forget() async {
     try {

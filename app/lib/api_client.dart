@@ -83,6 +83,22 @@ class ApiClient {
     };
   }
 
+  Future<void> renameDevice(
+    String url,
+    String token,
+    String deviceId,
+    String name,
+  ) => _send(
+    'PATCH',
+    '$url/devices/$deviceId',
+    token: token,
+    body: {'name': name},
+  );
+
+  /// Видаляє пристрій, і його ключ одразу перестає діяти.
+  Future<void> removeDevice(String url, String token, String deviceId) =>
+      _send('DELETE', '$url/devices/$deviceId', token: token);
+
   Future<FoundDevice> _sendCode(String url, String token, String code) async {
     final reply = await _send('POST', url, token: token, body: {'code': code});
     return switch (reply) {

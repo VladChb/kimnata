@@ -26,6 +26,7 @@ class RoomConnection extends ChangeNotifier {
   RoomConnection.controller({required this.serverUrl, required String token})
     : role = DeviceRole.controller,
       systemController = null,
+      onNameChanged = null,
       _auth = {'token': token};
 
   /// ПК показує ключ, отриманий під час підключення за кодом.
@@ -33,9 +34,11 @@ class RoomConnection extends ChangeNotifier {
     required this.serverUrl,
     required String deviceKey,
     required SystemController this.systemController,
+    this.onNameChanged,
   }) : role = DeviceRole.pc,
        _auth = {'deviceKey': deviceKey};
 
+  static const _keyInvalid = 'Ключ цього ПК не діє. Підключіть його знову';
   static const _retryDelay = Duration(seconds: 3);
 
   final String serverUrl;
@@ -43,6 +46,9 @@ class RoomConnection extends ChangeNotifier {
 
   /// null для пульта: він команди не виконує.
   final SystemController? systemController;
+
+  /// Повідомляє ПК його назву з бази.
+  final ValueChanged<String>? onNameChanged;
   final Map<String, String> _auth;
 
   bool isOnline = false;
@@ -53,6 +59,7 @@ class RoomConnection extends ChangeNotifier {
 
   late final io.Socket _socket;
   Timer? _retryTimer;
+  bool _isRemoved = false;
   bool _disposed = false;
 
   void connect() {
@@ -71,9 +78,15 @@ class RoomConnection extends ChangeNotifier {
       isOnline = true;
       _update('Підключено');
     });
-    _socket.onDisconnect((_) => _setOffline("З'єднання втрачено"));
+    _socket.onDisconnect(
+      (_) => _setOffline(_isRemoved ? _keyInvalid : "З'єднання втрачено"),
+    );
     _socket.onConnectError(_onConnectError);
     _socket.on('device:status', _onStatus);
+    _socket.on('device:info', (Object? data) {
+      if (data case {'name': final String name}) onNameChanged?.call(name);
+    });
+    _socket.on('device:removed', (_) => _isRemoved = true);
     _socket.on('command:execute', _onExecute);
     _socket.on('command:result', _onResult);
     _socket.connect();
@@ -97,7 +110,7 @@ class RoomConnection extends ChangeNotifier {
       case {'message': 'unauthorized'}:
         _setOffline(
           role == DeviceRole.pc
-              ? 'Ключ цього ПК не діє. Підключіть його знову'
+              ? _keyInvalid
               : 'Вхід більше не діє. Вийдіть і увійдіть знову',
         );
       // Наприклад, база ще не запустилася. Після відмови сервера

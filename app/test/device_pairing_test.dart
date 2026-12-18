@@ -100,6 +100,15 @@ void main() {
     expect(pairing.device, isNull);
   });
 
+  test('нова назва зберігається, а ключ не змінюється', () async {
+    claims = [approved];
+    await pairing.start(url, 'Laptop', 'windows');
+    await pairing.updateName('Домашній ПК');
+    expect(pairing.device?.name, 'Домашній ПК');
+    expect(pairing.device?.key, 'device-key');
+    expect(store.values['deviceName'], 'Домашній ПК');
+  });
+
   test('ПК можна підключити знову', () async {
     claims = [approved];
     await pairing.start(url, 'Laptop', 'windows');

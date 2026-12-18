@@ -109,6 +109,8 @@ export function registerRelay(
       const previous = pcs.get(client.deviceId);
       pcs.set(client.deviceId, socket);
       previous?.disconnect();
+      // Назву могли змінити, поки ПК був вимкнений.
+      socket.emit("device:info", { name: client.name });
       sendStatus(client.userId, client.deviceId);
     }
 
@@ -164,6 +166,19 @@ export function registerRelay(
   return {
     // Чекає, доки запишуться останні зміни. Потрібно перед зупинкою сервера.
     flush: () => queue,
+
+    deviceRenamed(userId: string, deviceId: string, name: string): void {
+      pcs.get(deviceId)?.emit("device:info", { name });
+      sendStatus(userId);
+    },
+
+    deviceRemoved(userId: string, deviceId: string): void {
+      const pc = pcs.get(deviceId);
+      pc?.emit("device:removed");
+      pc?.disconnect();
+      sendStatus(userId);
+    },
+
     // Після виходу токен не діє, тому закриваємо і вже відкриті з'єднання.
     disconnectToken(tokenHash: string): void {
       io.in(tokenRoom(tokenHash)).disconnectSockets();

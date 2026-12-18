@@ -1,3 +1,4 @@
+import { deviceParamsSchema, deviceRenameSchema } from "@kimnata/shared/devices";
 import type { Platform } from "@kimnata/shared/pairing";
 import type { FastifyInstance } from "fastify";
 import type pg from "pg";
@@ -41,10 +42,51 @@ export async function markDeviceSeen(db: pg.Pool, deviceId: string): Promise<voi
   await db.query("UPDATE devices SET last_seen_at = now() WHERE id = $1", [deviceId]);
 }
 
-export function registerDevices(app: FastifyInstance, db: pg.Pool): void {
+// Що зробити з відкритими з'єднаннями після зміни пристрою.
+interface DeviceEvents {
+  deviceRenamed(userId: string, deviceId: string, name: string): void;
+  deviceRemoved(userId: string, deviceId: string): void;
+}
+
+export function registerDevices(app: FastifyInstance, db: pg.Pool, events: DeviceEvents): void {
   app.get("/devices", async (request, reply) => {
     const user = await findUser(db, request);
     if (!user) return fail(reply, 401, "unauthorized");
     return { devices: await listDevices(db, user.id) };
+  });
+
+  // Умова user_id у запиті не дає змінити чужий пристрій.
+  // Для нього відповідь така сама, як для неіснуючого.
+  app.patch("/devices/:id", async (request, reply) => {
+    const user = await findUser(db, request);
+    if (!user) return fail(reply, 401, "unauthorized");
+    const params = deviceParamsSchema.safeParse(request.params);
+    const body = deviceRenameSchema.safeParse(request.body);
+    if (!params.success || !body.success) return fail(reply, 400, "invalid_data");
+
+    const { id } = params.data;
+    const { name } = body.data;
+    const result = await db.query("UPDATE devices SET name = $1 WHERE id = $2 AND user_id = $3", [
+      name,
+      id,
+      user.id,
+    ]);
+    if (result.rowCount === 0) return fail(reply, 404, "device_not_found");
+    events.deviceRenamed(user.id, id, name);
+    return { id, name };
+  });
+
+  // Разом із рядком зникає хеш ключа, тому ключ більше не діє.
+  app.delete("/devices/:id", async (request, reply) => {
+    const user = await findUser(db, request);
+    if (!user) return fail(reply, 401, "unauthorized");
+    const params = deviceParamsSchema.safeParse(request.params);
+    if (!params.success) return fail(reply, 400, "invalid_data");
+
+    const { id } = params.data;
+    const result = await db.query("DELETE FROM devices WHERE id = $1 AND user_id = $2", [id, user.id]);
+    if (result.rowCount === 0) return fail(reply, 404, "device_not_found");
+    events.deviceRemoved(user.id, id);
+    return reply.code(204).send();
   });
 }

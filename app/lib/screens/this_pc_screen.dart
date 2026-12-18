@@ -61,6 +61,7 @@ class _ThisPcScreenState extends State<ThisPcScreen> {
         serverUrl: device.serverUrl,
         deviceKey: device.key,
         systemController: widget.systemController,
+        onNameChanged: widget.pairing.updateName,
       )..connect();
     }
   }

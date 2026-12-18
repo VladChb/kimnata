@@ -23,7 +23,11 @@ export const SEEN_AT = "2026-01-01T12:00:00.000Z";
 
 // Справжня передача команд, але без бази. Перевірку за базою тестує access.test.ts.
 export async function startRelay(port: number, commandTimeoutMs: number) {
-  const http = createServer();
+  // Запит /remove-pc імітує видалення ПК власником.
+  const http = createServer((request, response) => {
+    if (request.url === "/remove-pc") relay.deviceRemoved("owner", PC_ID);
+    response.end();
+  });
   const io: RelayServer = new Server(http);
   // Пристрій з'являється у списку після першого підключення.
   const seen = new Set<string>();

@@ -172,6 +172,72 @@ describe("доступ до Socket.IO", { skip }, () => {
     assert.equal(devices[0].lastSeenAt, row.rows[0].last_seen_at.toISOString());
   });
 
+  function change(method: "PATCH" | "DELETE", deviceId: string, token: string, payload?: object) {
+    const headers = { authorization: `Bearer ${token}` };
+    return app.inject({ method, url: `/devices/${deviceId}`, headers, ...(payload && { payload }) });
+  }
+
+  test("нову назву одразу бачать пульт і сам ПК", async () => {
+    const token = await addOwner();
+    const { deviceId, deviceKey } = await addPc(token, "Laptop");
+    const pc = connect({ deviceKey });
+    assert.deepEqual(await receive(pc, "device:info"), { name: "Laptop" });
+    const controller = connect({ token });
+    await receive(controller, "device:status");
+
+    const info = receive(pc, "device:info");
+    const status = receive(controller, "device:status");
+    const reply = await change("PATCH", deviceId, token, { name: "  Домашній ПК " });
+    assert.deepEqual(reply.json(), { id: deviceId, name: "Домашній ПК" });
+    assert.deepEqual(await info, { name: "Домашній ПК" });
+    const { devices } = await status;
+    assert.equal(devices[0].name, "Домашній ПК");
+    assert.equal(devices[0].online, true);
+  });
+
+  test("видалений ПК від'єднується, зникає зі списку, а його ключ не діє", async () => {
+    const token = await addOwner();
+    const { deviceId, deviceKey } = await addPc(token, "Laptop");
+    const pc = connect({ deviceKey });
+    await receive(pc, "connect");
+    const controller = connect({ token });
+    await receive(controller, "device:status");
+
+    const removed = receive(pc, "device:removed");
+    const closed = receive(pc, "disconnect");
+    const status = receive(controller, "device:status");
+    assert.equal((await change("DELETE", deviceId, token)).statusCode, 204);
+    await removed;
+    assert.equal(await closed, "io server disconnect");
+    assert.deepEqual(await status, { devices: [] });
+    await assertRejected({ deviceKey });
+    assert.equal((await change("DELETE", deviceId, token)).statusCode, 404);
+  });
+
+  test("чужий пристрій не можна ні перейменувати, ні видалити", async () => {
+    const { deviceId, deviceKey } = await addPc(await addOwner(), "Laptop");
+    const stranger = await addOwner();
+    for (const reply of [
+      await change("PATCH", deviceId, stranger, { name: "Мій" }),
+      await change("DELETE", deviceId, stranger),
+    ]) {
+      assert.equal(reply.statusCode, 404);
+      assert.deepEqual(reply.json(), { error: "device_not_found" });
+    }
+    assert.equal((await change("DELETE", deviceId, "wrong")).statusCode, 401);
+    // Ключ діє, а назва не змінилася.
+    assert.deepEqual(await receive(connect({ deviceKey }), "device:info"), { name: "Laptop" });
+  });
+
+  test("неправильна назва або номер пристрою відхиляються", async () => {
+    const token = await addOwner();
+    const { deviceId } = await addPc(token, "Laptop");
+    for (const payload of [{}, { name: "   " }, { name: "x".repeat(51) }, { name: "Ок", userId: "1" }]) {
+      assert.equal((await change("PATCH", deviceId, token, payload)).statusCode, 400);
+    }
+    assert.equal((await change("DELETE", "не-номер", token)).statusCode, 400);
+  });
+
   test("з'єднання зі сторінки браузера (є Origin) відхиляється навіть із токеном", async () => {
     const client = connect({ token: await addOwner() }, { Origin: "https://evil.example" });
     await receive(client, "connect_error");

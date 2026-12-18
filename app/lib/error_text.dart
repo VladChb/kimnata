@@ -10,6 +10,7 @@ String errorText(String code) => switch (code) {
   'internal_error' => 'помилка сервера, спробуйте пізніше',
   // Підключення пристрою
   'pairing_not_found' => 'код неправильний або вже не діє',
+  'device_not_found' => 'цей пристрій уже видалено',
   // Пульт
   'timeout' => 'немає відповіді',
   'device_offline' => 'ПК не підключений',

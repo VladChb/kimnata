@@ -1,11 +1,12 @@
 import { z } from "zod";
+import { deviceNameSchema } from "./devices.ts";
 
 // Без схожих символів: 0 і O, 1, I та L.
 export const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 export const CODE_LENGTH = 8;
 
 export const pairingStartSchema = z.strictObject({
-  name: z.string().trim().min(1).max(50),
+  name: deviceNameSchema,
   platform: z.enum(["windows", "linux", "android", "web"]),
 });
 

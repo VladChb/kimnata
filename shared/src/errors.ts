@@ -5,5 +5,6 @@ export type ApiErrorCode =
   | "invalid_credentials"
   | "unauthorized"
   | "pairing_not_found"
+  | "device_not_found"
   | "too_many_attempts"
   | "internal_error";

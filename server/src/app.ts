@@ -53,7 +53,7 @@ export function buildApp({
     handleErrors(scope);
     await registerAuth(scope, db, attemptsPerMinute, relay.disconnectToken);
     registerPairing(scope, db, attemptsPerMinute);
-    registerDevices(scope, db);
+    registerDevices(scope, db, relay);
   });
 
   // Закриваємо з'єднання Socket.IO до зупинки HTTP-сервера.

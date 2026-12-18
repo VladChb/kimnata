@@ -5,9 +5,11 @@ import 'package:material_ui/material_ui.dart';
 import '../account.dart';
 import '../api_client.dart';
 import '../device_action.dart';
+import '../error_text.dart';
 import '../last_seen_text.dart';
 import '../room_connection.dart';
 import 'add_device_screen.dart';
+import 'device_dialogs.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
@@ -70,6 +72,30 @@ class _HomeScreenState extends State<HomeScreen> {
       _error = action == null ? 'Адреса має починатися з https://' : null;
     });
     if (action != null) connection.sendAction(deviceId, action);
+  }
+
+  Future<void> _rename(RemotePc pc) async {
+    final name = await askDeviceName(context, pc.name);
+    if (name == null || name == pc.name) return;
+    final Session(:serverUrl, :token) = widget.session;
+    await _change(widget.api.renameDevice(serverUrl, token, pc.deviceId, name));
+  }
+
+  Future<void> _remove(RemotePc pc) async {
+    if (!await confirmDeviceRemoval(context, pc.name)) return;
+    final Session(:serverUrl, :token) = widget.session;
+    await _change(widget.api.removeDevice(serverUrl, token, pc.deviceId));
+  }
+
+  /// Новий список надішле сервер, тому тут показуємо лише помилку.
+  Future<void> _change(Future<void> request) async {
+    String? error;
+    try {
+      await request;
+    } on ApiException catch (exception) {
+      error = 'Помилка: ${errorText(exception.code)}';
+    }
+    if (mounted) setState(() => _error = error);
   }
 
   @override
@@ -151,7 +177,23 @@ class _HomeScreenState extends State<HomeScreen> {
         textAlign: TextAlign.center,
       ),
     for (final pc in connection.pcs) ...[
-      Text(pc.name, style: Theme.of(context).textTheme.titleLarge),
+      Row(
+        children: [
+          Expanded(
+            child: Text(pc.name, style: Theme.of(context).textTheme.titleLarge),
+          ),
+          IconButton(
+            tooltip: 'Перейменувати',
+            onPressed: () => _rename(pc),
+            icon: const Icon(Icons.edit),
+          ),
+          IconButton(
+            tooltip: 'Видалити',
+            onPressed: () => _remove(pc),
+            icon: const Icon(Icons.delete),
+          ),
+        ],
+      ),
       Text(
         pc.isOnline ? 'онлайн' : lastSeenText(pc.lastSeenAt, DateTime.now()),
       ),

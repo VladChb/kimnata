@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:kimnata/device_action.dart';
 import 'package:kimnata/room_connection.dart';
 import 'package:kimnata/system_controller.dart';
@@ -151,6 +152,24 @@ void main() {
       systemController: system,
     )..connect();
     await waitUntil(remote, () => remote.pcs.single.isOnline);
+  });
+
+  test('ПК дізнається свою назву з бази', () async {
+    final name = Completer<String>();
+    pc.dispose();
+    pc = RoomConnection.pc(
+      serverUrl: 'http://127.0.0.1:$port',
+      deviceKey: 'pc-key',
+      systemController: system,
+      onNameChanged: name.complete,
+    )..connect();
+    expect(await name.future.timeout(const Duration(seconds: 15)), 'ПК');
+  });
+
+  test('видалений ПК просить підключити його знову', () async {
+    await http.post(Uri.parse('http://127.0.0.1:$port/remove-pc'));
+    await waitUntil(pc, () => !pc.isOnline);
+    expect(pc.message, contains('Підключіть його знову'));
   });
 
   test('чужий пульт не бачить цей ПК', () async {
