@@ -32,10 +32,9 @@ class _HomeScreenState extends State<HomeScreen> {
   String? _error;
 
   void _connect() {
-    final connection = RoomConnection(
+    final connection = RoomConnection.controller(
       serverUrl: widget.session.serverUrl,
-      role: DeviceRole.controller,
-      name: 'Пульт',
+      token: widget.session.token,
     )..connect();
     setState(() {
       _error = null;

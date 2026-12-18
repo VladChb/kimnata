@@ -25,16 +25,13 @@ class FakeSystemController implements SystemController {
 
 const port = 3918;
 
-/// Запускає справжній сервер із папки server/.
+/// Запускає справжню передачу команд із папки server/, але без бази.
+/// Дозволені токени та ключі описано в самому файлі сервера.
 Future<Process> startServer() async {
   final server = await Process.start(
     'node',
-    ['../server/src/main.ts'],
-    environment: {
-      'PORT': '$port',
-      // Пульт не потребує бази, тому адреса може бути недійсною.
-      'DATABASE_URL': 'postgres://unused@127.0.0.1:1/unused',
-    },
+    ['../server/test/helpers/relay-server.ts'],
+    environment: {'PORT': '$port'},
   );
   unawaited(server.stderr.drain<void>());
   final ready = Completer<void>();
@@ -68,16 +65,14 @@ void main() {
   setUp(() async {
     server = await startServer();
     system = FakeSystemController();
-    pc = RoomConnection(
+    pc = RoomConnection.pc(
       serverUrl: 'http://127.0.0.1:$port',
-      role: DeviceRole.pc,
-      name: 'ПК',
+      deviceKey: 'pc-key',
       systemController: system,
     )..connect();
-    remote = RoomConnection(
+    remote = RoomConnection.controller(
       serverUrl: 'http://127.0.0.1:$port',
-      role: DeviceRole.controller,
-      name: 'Пульт',
+      token: 'owner-token',
     )..connect();
     await waitUntil(remote, () => remote.isOnline && remote.pcs.length == 1);
   });
@@ -102,14 +97,62 @@ void main() {
   });
 
   test('зайвий шлях в адресі сервера не заважає підключитися', () async {
-    final other = RoomConnection(
+    final other = RoomConnection.controller(
       serverUrl: 'http://127.0.0.1:$port/health',
-      role: DeviceRole.controller,
-      name: 'Пульт 2',
+      token: 'owner-token',
     )..connect();
     addTearDown(other.dispose);
-    await waitUntil(other, () => other.isOnline);
+    await waitUntil(other, () => other.isOnline && other.pcs.isNotEmpty);
     expect(other.pcs, hasLength(1));
+  });
+
+  test('недійсний токен або ключ пояснюється українською', () async {
+    final badRemote = RoomConnection.controller(
+      serverUrl: 'http://127.0.0.1:$port',
+      token: 'unknown',
+    )..connect();
+    addTearDown(badRemote.dispose);
+    final badPc = RoomConnection.pc(
+      serverUrl: 'http://127.0.0.1:$port',
+      deviceKey: 'unknown',
+      systemController: system,
+    )..connect();
+    addTearDown(badPc.dispose);
+    await waitUntil(badRemote, () => badRemote.message.contains('не діє'));
+    await waitUntil(badPc, () => badPc.message.contains('не діє'));
+    expect(badRemote.message, contains('увійдіть знову'));
+    expect(badPc.message, contains('Підключіть його знову'));
+    expect(badRemote.isOnline || badPc.isOnline, isFalse);
+  });
+
+  test('після тимчасової помилки сервера підключення повторюється', () async {
+    final other = RoomConnection.controller(
+      serverUrl: 'http://127.0.0.1:$port',
+      token: 'broken-database',
+    );
+    addTearDown(other.dispose);
+    var failures = 0;
+    other.addListener(() {
+      if (other.message.startsWith('Помилка сервера')) failures++;
+    });
+    other.connect();
+    await waitUntil(other, () => failures >= 2);
+  });
+
+  test('чужий пульт не бачить цей ПК', () async {
+    final stranger = RoomConnection.controller(
+      serverUrl: 'http://127.0.0.1:$port',
+      token: 'foreign-token',
+    )..connect();
+    addTearDown(stranger.dispose);
+    await waitUntil(stranger, () => stranger.isOnline);
+    await stranger.sendAction(
+      remote.pcs.single.deviceId,
+      const SlidesAction(SlideDirection.next),
+    );
+    expect(stranger.pcs, isEmpty);
+    expect(stranger.message, 'Помилка: ПК не підключений');
+    expect(system.calls, isEmpty);
   });
 
   test('пульт бачить помилку, якщо дія на ПК не вдалася', () async {

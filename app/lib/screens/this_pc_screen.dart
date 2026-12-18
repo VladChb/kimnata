@@ -56,10 +56,9 @@ class _ThisPcScreenState extends State<ThisPcScreen> {
       _connection?.dispose();
       _connection = null;
     } else {
-      _connection ??= RoomConnection(
+      _connection ??= RoomConnection.pc(
         serverUrl: device.serverUrl,
-        role: DeviceRole.pc,
-        name: device.name,
+        deviceKey: device.key,
         systemController: widget.systemController,
       )..connect();
     }

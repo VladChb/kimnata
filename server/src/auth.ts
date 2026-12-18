@@ -29,9 +29,7 @@ async function createToken(db: pg.Pool, userId: string): Promise<string> {
 }
 
 // Повертає власника токена або undefined, якщо токен невідомий чи прострочений.
-export async function findUser(db: pg.Pool, request: FastifyRequest): Promise<User | undefined> {
-  const token = readToken(request);
-  if (!token) return undefined;
+export async function findUserByToken(db: pg.Pool, token: string): Promise<User | undefined> {
   const result = await db.query<User>(
     `SELECT users.id, users.email
      FROM auth_tokens JOIN users ON users.id = auth_tokens.user_id
@@ -41,7 +39,17 @@ export async function findUser(db: pg.Pool, request: FastifyRequest): Promise<Us
   return result.rows[0];
 }
 
-export async function registerAuth(app: FastifyInstance, db: pg.Pool, attemptsPerMinute: number) {
+export async function findUser(db: pg.Pool, request: FastifyRequest): Promise<User | undefined> {
+  const token = readToken(request);
+  return token ? findUserByToken(db, token) : undefined;
+}
+
+export async function registerAuth(
+  app: FastifyInstance,
+  db: pg.Pool,
+  attemptsPerMinute: number,
+  onLogout: (tokenHash: string) => void,
+) {
   const limited = limitPerMinute(attemptsPerMinute);
 
   // Хеш для невідомої пошти: відповідь триває стільки ж, як і для відомої,
@@ -93,7 +101,9 @@ export async function registerAuth(app: FastifyInstance, db: pg.Pool, attemptsPe
   app.post("/auth/logout", async (request, reply) => {
     const token = readToken(request);
     if (!token) return fail(reply, 401, "unauthorized");
-    await db.query("DELETE FROM auth_tokens WHERE token_hash = $1", [hashSecret(token)]);
+    const tokenHash = hashSecret(token);
+    await db.query("DELETE FROM auth_tokens WHERE token_hash = $1", [tokenHash]);
+    onLogout(tokenHash);
     return reply.code(204).send();
   });
 }

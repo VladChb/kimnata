@@ -1,0 +1,153 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import type { AddressInfo } from "node:net";
+import { after, afterEach, beforeEach, describe, test } from "node:test";
+import { io, type Socket } from "socket.io-client";
+import { buildApp } from "../src/app.ts";
+import { createPool } from "../src/db.ts";
+
+const connectionString = process.env["DATABASE_URL"];
+const skip = connectionString ? false : "немає DATABASE_URL: створіть .env і запустіть базу";
+
+// Увесь шлях зі справжньою базою: вхід, підключення ПК, Socket.IO.
+describe("доступ до Socket.IO", { skip }, () => {
+  const db = createPool(connectionString ?? "postgres://unused");
+  let app: ReturnType<typeof buildApp>;
+  let clients: Socket[];
+  let emails: string[];
+
+  async function start() {
+    app = buildApp({ db, attemptsPerMinute: 20 });
+    await app.listen({ port: 0, host: "127.0.0.1" });
+  }
+
+  beforeEach(async () => {
+    clients = [];
+    emails = [];
+    await start();
+  });
+  afterEach(async () => {
+    for (const client of clients) client.disconnect();
+    await app.close();
+    await db.query("DELETE FROM users WHERE email = ANY($1)", [emails]);
+  });
+  after(() => db.end());
+
+  async function post(url: string, payload: object, token?: string) {
+    const headers = token ? { authorization: `Bearer ${token}` } : {};
+    const reply = await app.inject({ method: "POST", url, payload, headers });
+    assert.ok(reply.statusCode < 300, `${url}: ${reply.statusCode}`);
+    return reply.statusCode === 204 ? undefined : reply.json();
+  }
+
+  async function addOwner(): Promise<string> {
+    const email = `access-test-${randomUUID()}@example.com`;
+    emails.push(email);
+    return (await post("/auth/register", { email, password: "correct horse" })).token;
+  }
+
+  async function addPc(token: string, name: string): Promise<{ deviceId: string; deviceKey: string }> {
+    const { code, secret } = await post("/pairing/start", { name, platform: "windows" });
+    await post("/pairing/confirm", { code }, token);
+    return post("/pairing/claim", { secret });
+  }
+
+  function connect(auth: object, headers: Record<string, string> = {}): Socket {
+    const { port } = app.server.address() as AddressInfo;
+    const client = io(`http://127.0.0.1:${port}`, {
+      transports: ["websocket"],
+      forceNew: true,
+      reconnection: false,
+      auth,
+      extraHeaders: headers,
+    });
+    clients.push(client);
+    return client;
+  }
+
+  async function receive(client: Socket, event: string) {
+    const [data] = await once(client as unknown as NodeJS.EventEmitter, event, {
+      signal: AbortSignal.timeout(2000),
+    });
+    return data;
+  }
+
+  async function assertRejected(auth: object) {
+    const client = connect(auth);
+    assert.equal((await receive(client, "connect_error")).message, "unauthorized");
+    assert.equal(client.connected, false);
+  }
+
+  test("без правильного токена або ключа підключитися не можна", async () => {
+    const token = await addOwner();
+    const { deviceKey } = await addPc(token, "Laptop");
+    const badData = [
+      {},
+      { token: "wrong" },
+      { deviceKey: "wrong" },
+      // Токен і ключ не можна поміняти місцями.
+      { token: deviceKey },
+      { deviceKey: token },
+      { token, deviceKey },
+      // Стара версія застосунку сама називала свою роль.
+      { role: "controller", name: "Пульт" },
+    ];
+    for (const auth of badData) await assertRejected(auth);
+  });
+
+  test("назву ПК бере з бази, а чужий власник його не бачить", async () => {
+    const owner = await addOwner();
+    const { deviceId, deviceKey } = await addPc(owner, "Laptop");
+    await receive(connect({ deviceKey }), "connect");
+
+    const controller = connect({ token: owner });
+    assert.deepEqual(await receive(controller, "device:status"), { devices: [{ deviceId, name: "Laptop" }] });
+
+    const stranger = connect({ token: await addOwner() });
+    assert.deepEqual(await receive(stranger, "device:status"), { devices: [] });
+    const action = { type: "slides", direction: "next" };
+    const command = { commandId: randomUUID(), deviceId, action };
+    const reply = await stranger.timeout(2000).emitWithAck("command:execute", command);
+    assert.deepEqual(reply, { ok: false, error: "device_offline" });
+  });
+
+  test("вихід закриває з'єднання пульта, а токен більше не діє", async () => {
+    const token = await addOwner();
+    const controller = connect({ token });
+    await receive(controller, "connect");
+    const closed = receive(controller, "disconnect");
+    await post("/auth/logout", {}, token);
+    assert.equal(await closed, "io server disconnect");
+    await assertRejected({ token });
+  });
+
+  test("прострочений токен і ключ видаленого ПК не діють", async () => {
+    const token = await addOwner();
+    const { deviceId, deviceKey } = await addPc(token, "Laptop");
+    await db.query("DELETE FROM devices WHERE id = $1", [deviceId]);
+    await assertRejected({ deviceKey });
+    await db.query(
+      `UPDATE auth_tokens SET expires_at = now() - interval '1 minute'
+       WHERE user_id = (SELECT id FROM users WHERE email = $1)`,
+      [emails[0]],
+    );
+    await assertRejected({ token });
+  });
+
+  test("після перезапуску сервера новий код не потрібен", async () => {
+    const token = await addOwner();
+    const { deviceId, deviceKey } = await addPc(token, "Laptop");
+    await app.close();
+    await start();
+    await receive(connect({ deviceKey }), "connect");
+    const status = await receive(connect({ token }), "device:status");
+    assert.deepEqual(status, { devices: [{ deviceId, name: "Laptop" }] });
+  });
+
+  test("з'єднання зі сторінки браузера (є Origin) відхиляється навіть із токеном", async () => {
+    const client = connect({ token: await addOwner() }, { Origin: "https://evil.example" });
+    await receive(client, "connect_error");
+    assert.equal(client.connected, false);
+  });
+});

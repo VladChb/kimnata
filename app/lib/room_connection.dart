@@ -15,25 +15,35 @@ typedef OnlinePc = ({String deviceId, String name});
 /// З'єднання із сервером. ChangeNotifier повідомляє екран про зміни,
 /// як INotifyPropertyChanged у C#.
 class RoomConnection extends ChangeNotifier {
-  RoomConnection({
+  /// Пульт показує серверу токен власника.
+  RoomConnection.controller({required this.serverUrl, required String token})
+    : role = DeviceRole.controller,
+      systemController = null,
+      _auth = {'token': token};
+
+  /// ПК показує ключ, отриманий під час підключення за кодом.
+  RoomConnection.pc({
     required this.serverUrl,
-    required this.role,
-    required this.name,
-    this.systemController,
-  });
+    required String deviceKey,
+    required SystemController this.systemController,
+  }) : role = DeviceRole.pc,
+       _auth = {'deviceKey': deviceKey};
+
+  static const _retryDelay = Duration(seconds: 3);
 
   final String serverUrl;
   final DeviceRole role;
-  final String name;
 
-  /// Потрібен лише для ролі `pc`.
+  /// null для пульта: він команди не виконує.
   final SystemController? systemController;
+  final Map<String, String> _auth;
 
   bool isOnline = false;
   List<OnlinePc> pcs = [];
   String message = 'Підключення…';
 
   late final io.Socket _socket;
+  Timer? _retryTimer;
   bool _disposed = false;
 
   void connect() {
@@ -45,11 +55,15 @@ class RoomConnection extends ChangeNotifier {
           .setTransports(['websocket'])
           .enableForceNew()
           .disableAutoConnect()
+          .setAuth(_auth)
           .build(),
     );
-    _socket.onConnect((_) => _sayHello());
+    _socket.onConnect((_) {
+      isOnline = true;
+      _update('Підключено');
+    });
     _socket.onDisconnect((_) => _setOffline("З'єднання втрачено"));
-    _socket.onConnectError((_) => _setOffline('Сервер недоступний'));
+    _socket.onConnectError(_onConnectError);
     _socket.on('device:status', _onStatus);
     _socket.on('command:execute', _onExecute);
     _socket.on('command:result', _onResult);
@@ -68,15 +82,25 @@ class RoomConnection extends ChangeNotifier {
     if (error != null) _update('Помилка: ${errorText(error)}');
   }
 
-  Future<void> _sayHello() async {
-    // Після кожного перепідключення треба представитися знову.
-    final error = await _request('device:hello', {
-      'role': role.name,
-      'name': name,
-    });
-    if (error != null) return _setOffline('Помилка: ${errorText(error)}');
-    isOnline = true;
-    _update('Підключено');
+  void _onConnectError(Object? error) {
+    switch (error) {
+      // Токен або ключ не діє. Пробувати знову немає сенсу.
+      case {'message': 'unauthorized'}:
+        _setOffline(
+          role == DeviceRole.pc
+              ? 'Ключ цього ПК не діє. Підключіть його знову'
+              : 'Вхід більше не діє. Вийдіть і увійдіть знову',
+        );
+      // Наприклад, база ще не запустилася. Після відмови сервера
+      // пакет сам не перепідключається, тому робимо це тут.
+      case {'message': 'internal_error'}:
+        _setOffline('Помилка сервера, пробую знову');
+        _retryTimer?.cancel();
+        _retryTimer = Timer(_retryDelay, _socket.connect);
+      // Немає мережі: пакет пробує знову сам.
+      default:
+        _setOffline('Сервер недоступний');
+    }
   }
 
   /// Повертає null у разі успіху або код помилки.
@@ -112,7 +136,7 @@ class RoomConnection extends ChangeNotifier {
   // Працює на ПК: ще раз перевіряє команду, виконує її та звітує.
   Future<void> _onExecute(Object? data) async {
     final controller = systemController;
-    if (role != DeviceRole.pc || controller == null) return;
+    if (controller == null) return;
     if (data case {
       'commandId': final String commandId,
       'action': final Object? json,
@@ -173,6 +197,7 @@ class RoomConnection extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _retryTimer?.cancel();
     _socket.dispose();
     super.dispose();
   }

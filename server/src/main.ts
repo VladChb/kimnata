@@ -16,7 +16,7 @@ for (const [name, addresses] of Object.entries(networkInterfaces())) {
   }
 }
 
-// Пульт прототипу працює й без бази, тому лише попереджаємо.
+// База могла ще не запуститися, тому лише попереджаємо.
 db.query("SELECT 1").catch((error: Error) => {
-  console.warn(`База недоступна, вхід не працюватиме: ${error.message}. Запустіть: npm run db`);
+  console.warn(`База недоступна, ніхто не зможе підключитися: ${error.message}. Запустіть: npm run db`);
 });

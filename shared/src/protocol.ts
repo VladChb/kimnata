@@ -14,14 +14,15 @@ export const actionSchema = z.discriminatedUnion("type", [
   }),
 ]);
 
-export const helloSchema = z.strictObject({
-  role: z.enum(["controller", "pc"]),
-  name: z.string().trim().min(1).max(50),
-});
+// Пульт показує токен власника, ПК показує ключ пристрою.
+export const connectSchema = z.union([
+  z.strictObject({ token: z.string().min(1).max(100) }),
+  z.strictObject({ deviceKey: z.string().min(1).max(100) }),
+]);
 
 export const executeSchema = z.strictObject({
   commandId: z.uuid(),
-  deviceId: z.string().min(1).max(100),
+  deviceId: z.uuid(),
   action: actionSchema,
 });
 
@@ -32,17 +33,18 @@ export const resultSchema = z.strictObject({
 });
 
 export type Action = z.infer<typeof actionSchema>;
-export type Role = z.infer<typeof helloSchema>["role"];
 export type CommandResult = z.infer<typeof resultSchema>;
+
+// Причина, з якої сервер відхилив з'єднання.
+export type ConnectError = "unauthorized" | "internal_error";
 
 export type ErrorCode =
   | "invalid_data"
-  | "already_registered"
   | "forbidden"
   | "device_offline"
   | "duplicate_command"
   | "unknown_command";
 
 export type Reply =
-  | { ok: true; deviceId?: string }
+  | { ok: true }
   | { ok: false; error: ErrorCode };
