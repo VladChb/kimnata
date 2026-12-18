@@ -6,5 +6,6 @@ export type ApiErrorCode =
   | "unauthorized"
   | "pairing_not_found"
   | "device_not_found"
+  | "template_not_found"
   | "too_many_attempts"
   | "internal_error";

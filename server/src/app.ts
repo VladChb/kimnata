@@ -8,6 +8,7 @@ import { listDevices, markDeviceSeen, registerDevices } from "./devices.ts";
 import { handleErrors } from "./http.ts";
 import { registerPairing } from "./pairing.ts";
 import { registerRelay, type RelayServer } from "./relay.ts";
+import { registerTemplates } from "./templates.ts";
 
 interface AppOptions {
   db: pg.Pool;
@@ -54,6 +55,7 @@ export function buildApp({
     await registerAuth(scope, db, attemptsPerMinute, relay.disconnectToken);
     registerPairing(scope, db, attemptsPerMinute);
     registerDevices(scope, db, relay);
+    registerTemplates(scope, db);
   });
 
   // Закриваємо з'єднання Socket.IO до зупинки HTTP-сервера.

@@ -8,7 +8,8 @@
     "./auth": "./src/auth.ts",
     "./devices": "./src/devices.ts",
     "./errors": "./src/errors.ts",
-    "./pairing": "./src/pairing.ts"
+    "./pairing": "./src/pairing.ts",
+    "./templates": "./src/templates.ts"
   },
   "dependencies": {
     "zod": "^4.6.7"
