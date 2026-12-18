@@ -26,3 +26,23 @@ bool _isLocalHost(String host) {
     _ => false,
   };
 }
+
+/// Сторінка учасника. З кодом — адреса для QR, без коду — щоб ввести вручну.
+String guestPageUrl(String serverUrl, [String? code]) {
+  final origin = Uri.parse(serverUrl).origin;
+  return code == null ? origin : '$origin/?code=$code';
+}
+
+/// Дві групи цифр легше прочитати й продиктувати.
+String roomCodeText(String code) =>
+    '${code.substring(0, 3)} ${code.substring(3)}';
+
+/// Таку адресу відкриє лише сам цей пристрій, а не телефони учасників.
+bool isThisDeviceOnly(String serverUrl) {
+  final host = Uri.parse(serverUrl).host;
+  return host == 'localhost' || host.startsWith('127.');
+}
+
+const thisDeviceOnlyHint =
+    'Адресу сервера localhost відкриє лише цей пристрій. Щоб зайшли інші, '
+    'підключіться за адресою в мережі, наприклад http://192.168.0.10:3000.';

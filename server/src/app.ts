@@ -11,6 +11,7 @@ import { handleErrors } from "./http.ts";
 import { registerPairing } from "./pairing.ts";
 import { registerQuizzes } from "./quizzes.ts";
 import { registerRelay, type RelayServer } from "./relay.ts";
+import { registerSessionResults } from "./session-results.ts";
 import { createSessions, registerSessions } from "./sessions.ts";
 import { registerTemplateRunner } from "./template-runner.ts";
 import { startScheduler } from "./template-scheduler.ts";
@@ -87,6 +88,7 @@ export function buildApp({
     registerTemplates(scope, db, runner);
     registerQuizzes(scope, db);
     registerSessions(scope, db, sessions);
+    registerSessionResults(scope, db, sessions);
   });
 
   if (guestPage) registerGuestPage(app, guestPage);

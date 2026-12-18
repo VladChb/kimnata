@@ -192,8 +192,26 @@ class _HomeScreenState extends State<HomeScreen> {
   List<Widget> _buildMenu() => [
     if (_connection.hostedRoom != null)
       FilledButton(
-        onPressed: () => _open(HostScreen(connection: _connection)),
+        onPressed: () => _open(
+          HostScreen(
+            api: widget.api,
+            session: widget.session,
+            connection: _connection,
+          ),
+        ),
         child: const Text('Повернутися до кімнати'),
+      )
+    else
+      FilledButton(
+        onPressed: () => _open(
+          QuizzesScreen(
+            api: widget.api,
+            session: widget.session,
+            connection: _connection,
+            isForGuests: true,
+          ),
+        ),
+        child: const Text('Покликати гостей'),
       ),
     FilledButton.tonal(
       onPressed: () => _open(

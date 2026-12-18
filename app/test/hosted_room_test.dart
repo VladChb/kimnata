@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kimnata/hosted_room.dart';
 import 'package:kimnata/qr_code.dart';
+import 'package:kimnata/room_connection.dart';
 import 'package:kimnata/screens/host_screen.dart';
 import 'package:kimnata/screens/quizzes_screen.dart';
 import 'package:material_ui/material_ui.dart';
@@ -51,7 +52,11 @@ Map<String, Object?> room(
 
 void main() {
   late FakeConnection connection;
-  setUp(() => connection = FakeConnection());
+  late FakeServer server;
+  setUp(() {
+    connection = FakeConnection();
+    server = FakeServer();
+  });
 
   void setSize(WidgetTester tester) {
     tester.view.physicalSize = const Size(360, 1400);
@@ -62,7 +67,17 @@ void main() {
   Future<void> openHost(WidgetTester tester) async {
     setSize(tester);
     await tester.pumpWidget(
-      MaterialApp(home: HostScreen(connection: connection)),
+      MaterialApp(
+        home: HostScreen(
+          api: server.api,
+          session: const (
+            serverUrl: 'http://pc:3000',
+            token: 'token',
+            email: 'me@example.com',
+          ),
+          connection: connection,
+        ),
+      ),
     );
     await tester.pump();
   }
@@ -85,23 +100,20 @@ void main() {
   });
 
   test('на паузі відлік не йде', () {
-    final paused = HostedQuestion.tryParse(
-      question(timer: {'remainingMs': 4200, 'paused': true}),
-    )!;
+    final paused = RoomTimer.tryParse({'remainingMs': 4200, 'paused': true})!;
     expect(paused.secondsLeft, 5);
-    expect(HostedQuestion.tryParse(question())!.secondsLeft, 0);
+    expect(HostedQuestion.tryParse(question())!.timer, isNull);
   });
 
   testWidgets('кімната відкривається з вибраними налаштуваннями', (
     tester,
   ) async {
     setSize(tester);
-    final server = FakeServer()
-      ..reply = (request) => request.method == 'GET'
-          ? FakeServer.json(200, {
-              'quizzes': [saved],
-            })
-          : FakeServer.json(201, {'id': 's1'});
+    server.reply = (request) => request.method == 'GET'
+        ? FakeServer.json(200, {
+            'quizzes': [saved],
+          })
+        : FakeServer.json(201, {'id': 's1'});
     await tester.pumpWidget(
       MaterialApp(
         home: QuizzesScreen(
@@ -185,6 +197,35 @@ void main() {
     expect(find.byIcon(Icons.check_circle), findsOneWidget);
     expect(find.text('Париж стоїть на Сені.'), findsOneWidget);
     expect(find.text('Показати підсумок'), findsOneWidget);
+  });
+
+  testWidgets('великий екран показуємо на вибраному пристрої', (tester) async {
+    connection.showRoom(room('lobby'));
+    await openHost(tester);
+    await tap(tester, find.text('Показати на екрані'));
+    expect(find.textContaining('Немає пристроїв онлайн'), findsOneWidget);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+
+    RemotePc device(String id, {required bool isOnline}) => (
+      deviceId: id,
+      name: 'Пристрій $id',
+      isScreenOnly: false,
+      isOnline: isOnline,
+      lastSeenAt: null,
+      sound: null,
+      items: const [],
+    );
+    connection.pcs = [
+      device('1', isOnline: true),
+      device('2', isOnline: false),
+    ];
+    await tap(tester, find.text('Показати на екрані'));
+    expect(find.text('Пристрій 2'), findsNothing);
+    await tap(tester, find.text('Пристрій 1'));
+    await tap(tester, find.text('Показати на екрані'));
+    await tap(tester, find.byTooltip('Прибрати з екрана'));
+    expect(connection.calls, ['show_session 1', 'show_widget 1']);
   });
 
   testWidgets('відмову сервера й розрив видно, а кімната не зникає', (

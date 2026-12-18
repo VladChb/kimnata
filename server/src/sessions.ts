@@ -27,6 +27,8 @@ interface Member {
   participantId: string;
 }
 
+// Усі пристрої власника: будь-який із них може бути великим екраном.
+const screensOf = (userId: string) => `screens:${userId}`;
 const participantRoom = (participantId: string) => `participant:${participantId}`;
 
 export type Sessions = ReturnType<typeof createSessions>;
@@ -52,8 +54,9 @@ export function createSessions(io: RelayServer, db: pg.Pool) {
       .catch((error: unknown) => console.error("Не вдалося записати результати кімнати:", error));
   }
 
-  function saveAnswers(questionIndex: number, answers: SavedAnswer[]): Promise<void> {
+  function saveAnswers(sessionId: string, questionIndex: number, answers: SavedAnswer[]): Promise<void> {
     return withTransaction(db, async (client) => {
+      await client.query("UPDATE sessions SET asked_count = $1 WHERE id = $2", [questionIndex + 1, sessionId]);
       for (const { participantId, option, points, elapsedMs, score } of answers) {
         await client.query(
           `INSERT INTO answers (participant_id, question_index, option, points, elapsed_ms)
@@ -66,7 +69,9 @@ export function createSessions(io: RelayServer, db: pg.Pool) {
   }
 
   function sendToHost(room: QuizRoom): void {
-    io.to(controllersOf(room.info.userId)).emit("session:state", { session: room.hostState() });
+    const { userId } = room.info;
+    io.to(controllersOf(userId)).emit("session:state", { session: room.hostState() });
+    io.to(screensOf(userId)).emit("session:screen", { session: room.screenState() });
   }
 
   function sendToGuests(room: QuizRoom, onlyId?: string): void {
@@ -98,6 +103,7 @@ export function createSessions(io: RelayServer, db: pg.Pool) {
       guests.in(participantRoom(member.participantId)).disconnectSockets();
     }
     io.to(controllersOf(room.info.userId)).emit("session:state", { session: null });
+    io.to(screensOf(room.info.userId)).emit("session:screen", { session: null });
     save(() => db.query("UPDATE sessions SET closed_at = now() WHERE id = $1", [room.info.id]));
   }
 
@@ -150,9 +156,14 @@ export function createSessions(io: RelayServer, db: pg.Pool) {
       if (typeof ack === "function") ack(reply);
     });
 
-    if (client.role !== "controller") return;
+    const room = findByUser(client.userId);
+    if (client.role === "pc") {
+      void socket.join(screensOf(client.userId));
+      socket.emit("session:screen", { session: room?.screenState() ?? null });
+      return;
+    }
     // null теж важливий: кімната могла закритися, поки зв'язку не було.
-    socket.emit("session:state", { session: findByUser(client.userId)?.hostState() ?? null });
+    socket.emit("session:state", { session: room?.hostState() ?? null });
   });
 
   return {
@@ -179,7 +190,7 @@ export function createSessions(io: RelayServer, db: pg.Pool) {
             sendToHost(room);
             sendToGuests(room, participantId);
           },
-          revealed: (index, answers) => save(() => saveAnswers(index, answers)),
+          revealed: (index, answers) => save(() => saveAnswers(id, index, answers)),
         },
       );
       const expiry = setTimeout(() => close(room), MAX_AGE_MS);

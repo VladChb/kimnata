@@ -141,8 +141,39 @@ describe("правила вікторини", () => {
     assert.deepEqual(room.control("next"), error("wrong_phase"));
   });
 
+  test("великий екран не показує правильної відповіді до завершення питання", (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    open().control("next");
+    room.answer("olia", 0, 1);
+    const before = room.screenState();
+    assert.doesNotMatch(JSON.stringify(before), /correctOption|На Сені|counts/);
+    assert.deepEqual(before.people, [{ name: "Оля", hasAnswered: true }, { name: "Іван", hasAnswered: false }]);
+    room.control("reveal");
+    assert.deepEqual(room.screenState().question?.result, {
+      correctOption: 1,
+      explanation: "На Сені",
+      counts: [0, 1, 0],
+    });
+  });
+
+  test("учасник бачить власні помилки лише після останнього питання", (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    open().control("next");
+    room.answer("olia", 0, 2);
+    room.control("reveal");
+    assert.deepEqual(room.guestState("olia").mistakes, []);
+    room.control("next");
+    room.answer("olia", 1, 0);
+    room.control("reveal");
+    room.control("next");
+    const first = { text: "Столиця Франції?", correctAnswer: "Париж", explanation: "На Сені" };
+    assert.deepEqual(room.guestState("olia").mistakes, [{ ...first, answer: "Ніцца" }]);
+    assert.deepEqual(room.guestState("ivan").mistakes.map(({ answer }) => answer), [null, null]);
+  });
+
   test("сховані імена не потрапляють до інших учасників", () => {
     open(false);
+    assert.doesNotMatch(JSON.stringify(room.screenState()), /Оля|Іван/);
     assert.deepEqual(room.guestState("olia").top, []);
     assert.doesNotMatch(JSON.stringify(room.guestState("olia")), /Іван/);
   });

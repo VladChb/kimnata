@@ -288,6 +288,33 @@ void main() {
     ]);
   });
 
+  test('кімната з\'являється на екрані й зникає, коли її закрито', () async {
+    final id = remote.pcs.single.deviceId;
+    Future<void> sendRoom(Object? session) => http.post(
+      Uri.parse('http://127.0.0.1:$port/screen'),
+      body: jsonEncode({'session': session}),
+    );
+    // Без відкритої кімнати показувати нічого.
+    await remote.sendAction(id, const ShowSessionAction());
+    await waitUntil(remote, () => remote.message.contains('немає відкритої'));
+    expect(pc.isRoomShown, isFalse);
+
+    await sendRoom({
+      'code': '012345',
+      'quizName': 'Розминка',
+      'phase': 'lobby',
+      'people': <Object>[],
+      'question': null,
+      'top': <Object>[],
+    });
+    await waitUntil(pc, () => pc.screenRoom != null);
+    await remote.sendAction(id, const ShowSessionAction());
+    await waitUntil(pc, () => pc.isRoomShown);
+    await sendRoom(null);
+    await waitUntil(pc, () => !pc.isRoomShown);
+    expect(system.calls, ['screen true', 'screen false']);
+  });
+
   test('фото береться лише зі списку самого пристрою', () async {
     await launchItems.add(LaunchKind.file, r'C:\Docs\Море.JPG');
     await launchItems.add(LaunchKind.file, r'C:\Docs\Захист.pptx');

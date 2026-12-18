@@ -1,5 +1,6 @@
 <script lang="ts">
   import JoinForm from "./JoinForm.svelte";
+  import Mistakes from "./Mistakes.svelte";
   import Question from "./Question.svelte";
   import Ranking from "./Ranking.svelte";
   import { Room } from "./room.svelte.ts";
@@ -24,6 +25,7 @@
     <h1>Кімнату закрито</h1>
     {#if data?.phase === "finished"}
       <p>{data.name}, ваше місце: {data.place}, бали: {data.score}.</p>
+      <Mistakes items={data.mistakes} />
     {/if}
     <p>Дякуємо за участь!</p>
     <button class="quiet" onclick={() => room.leave()}>Увійти до іншої кімнати</button>
@@ -50,6 +52,7 @@
       <h1>Ваше місце: {data.place}</h1>
       <p>Бали: {data.score}, учасників: {data.participantCount}</p>
       <Ranking items={data.top} name={data.name} />
+      <Mistakes items={data.mistakes} />
     </main>
   {:else if data.question}
     <!-- key створює питання заново, коли змінився його номер. -->

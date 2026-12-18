@@ -20,8 +20,33 @@ typedef RoomParticipant = ({
   bool hasAnswered,
 });
 
+/// Час на відповідь. Сервер надсилає, скільки лишилося.
+class RoomTimer {
+  RoomTimer({required this.remainingMs, required this.isPaused});
+
+  final int remainingMs;
+  final bool isPaused;
+
+  /// Час від отримання стану. Годинники сервера й телефона можуть
+  /// відрізнятися, тому рахуємо лише власний проміжок.
+  final _age = Stopwatch()..start();
+
+  int get secondsLeft {
+    final left = remainingMs - (isPaused ? 0 : _age.elapsedMilliseconds);
+    return left <= 0 ? 0 : (left / 1000).ceil();
+  }
+
+  static RoomTimer? tryParse(Object? json) => switch (json) {
+    {'remainingMs': final int ms, 'paused': final bool isPaused} => RoomTimer(
+      remainingMs: ms,
+      isPaused: isPaused,
+    ),
+    _ => null,
+  };
+}
+
 class HostedQuestion {
-  HostedQuestion({
+  const HostedQuestion({
     required this.index,
     required this.total,
     required this.text,
@@ -29,8 +54,7 @@ class HostedQuestion {
     required this.correctOption,
     required this.explanation,
     required this.counts,
-    required this.remainingMs,
-    required this.isPaused,
+    required this.timer,
   });
 
   /// Перше питання має номер 0.
@@ -44,21 +68,8 @@ class HostedQuestion {
   /// Скільки учасників вибрали кожен варіант.
   final List<int> counts;
 
-  /// Скільки часу лишалося, коли сервер надіслав стан.
   /// null, коли питання вже завершено.
-  final int? remainingMs;
-  final bool isPaused;
-
-  /// Час від отримання стану. Годинники сервера й телефона можуть
-  /// відрізнятися, тому рахуємо лише власний проміжок.
-  final _age = Stopwatch()..start();
-
-  int get secondsLeft {
-    final remainingMs = this.remainingMs;
-    if (remainingMs == null) return 0;
-    final left = remainingMs - (isPaused ? 0 : _age.elapsedMilliseconds);
-    return left <= 0 ? 0 : (left / 1000).ceil();
-  }
+  final RoomTimer? timer;
 
   static HostedQuestion? tryParse(Object? json) {
     if (json case {
@@ -75,13 +86,6 @@ class HostedQuestion {
       final counts = countItems.whereType<int>().toList();
       if (options.length != optionItems.length) return null;
       if (counts.length != options.length) return null;
-      final (remainingMs, isPaused) = switch (timer) {
-        {'remainingMs': final int ms, 'paused': final bool paused} => (
-          ms,
-          paused,
-        ),
-        _ => (null, false),
-      };
       return HostedQuestion(
         index: index,
         total: total,
@@ -90,8 +94,7 @@ class HostedQuestion {
         correctOption: correctOption,
         explanation: explanation,
         counts: counts,
-        remainingMs: remainingMs,
-        isPaused: isPaused,
+        timer: RoomTimer.tryParse(timer),
       );
     }
     return null;

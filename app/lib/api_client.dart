@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
 import 'hosted_room.dart';
 import 'quiz.dart';
+import 'session_summary.dart';
 import 'template.dart';
 import 'template_run.dart';
 
@@ -203,6 +205,43 @@ class ApiClient {
     },
   );
 
+  /// Зіграні вікторини, найновіші перші.
+  Future<List<PastSession>> listSessions(String url, String token) async {
+    final reply = await _send('GET', '$url/sessions', token: token);
+    if (reply case {'sessions': final List<Object?> items}) {
+      return [for (final item in items) ?parsePastSession(item)];
+    }
+    throw const ApiException('internal_error');
+  }
+
+  Future<SessionSummary> loadSummary(
+    String url,
+    String token,
+    String sessionId,
+  ) async {
+    final reply = await _send(
+      'GET',
+      '$url/sessions/$sessionId/summary',
+      token: token,
+    );
+    return SessionSummary.tryParse(reply) ??
+        (throw const ApiException('internal_error'));
+  }
+
+  /// Байти, а не текст: так зберігається позначка кодування для Excel.
+  Future<Uint8List> downloadCsv(
+    String url,
+    String token,
+    String sessionId,
+  ) async {
+    final response = await _fetch(
+      'GET',
+      '$url/sessions/$sessionId/csv',
+      token: token,
+    );
+    return response.bodyBytes;
+  }
+
   Future<FoundDevice> _sendCode(String url, String token, String code) async {
     final reply = await _send('POST', url, token: token, body: {'code': code});
     return switch (reply) {
@@ -234,6 +273,14 @@ class ApiClient {
     String url, {
     String? token,
     Map<String, Object>? body,
+  }) async => _decode(await _fetch(method, url, token: token, body: body));
+
+  /// Повертає лише успішну відповідь, інакше кидає ApiException.
+  Future<http.Response> _fetch(
+    String method,
+    String url, {
+    String? token,
+    Map<String, Object>? body,
   }) async {
     final request = http.Request(method, Uri.parse(url));
     if (token != null) request.headers['authorization'] = 'Bearer $token';
@@ -254,9 +301,8 @@ class ApiClient {
       throw const ApiException('server_unavailable');
     }
 
-    final data = _decode(response);
-    if (response.statusCode < 300) return data;
-    throw ApiException(switch (data) {
+    if (response.statusCode < 300) return response;
+    throw ApiException(switch (_decode(response)) {
       {'error': final String code} => code,
       _ => 'internal_error',
     });

@@ -81,6 +81,15 @@ interface QuestionState {
   timer: TimerState | null;
 }
 
+// Питання, на яке учасник не відповів або відповів неправильно.
+export interface Mistake {
+  text: string;
+  // null, якщо відповіді не було.
+  answer: string | null;
+  correctAnswer: string;
+  explanation: string;
+}
+
 // Подія session:state для учасника.
 export interface GuestState extends Ranked {
   quizName: string;
@@ -95,6 +104,24 @@ export interface GuestState extends Ranked {
       })
     | null;
   // Найкращі. Порожній, якщо ведучий сховав імена.
+  top: Ranked[];
+  // Заповнюється лише після останнього питання.
+  mistakes: Mistake[];
+}
+
+// Подія session:screen для великого екрана. Його бачать усі,
+// тому правильної відповіді до завершення питання тут немає.
+export interface ScreenState {
+  code: string;
+  quizName: string;
+  phase: Phase;
+  // Фігури внизу екрана. Ім'я null, якщо ведучий сховав імена.
+  people: { name: string | null; hasAnswered: boolean }[];
+  question:
+    | (QuestionState & {
+        result: { correctOption: number; explanation: string; counts: number[] } | null;
+      })
+    | null;
   top: Ranked[];
 }
 
@@ -113,6 +140,25 @@ export interface HostState {
         counts: number[];
       })
     | null;
+}
+
+export const sessionParamsSchema = z.strictObject({ id: z.uuid() });
+
+export interface SessionListItem {
+  id: string;
+  name: string;
+  createdAt: Date;
+  participantCount: number;
+}
+
+// Підсумок групи.
+export interface SessionSummary {
+  id: string;
+  name: string;
+  createdAt: Date;
+  participants: Ranked[];
+  // correctCount: скільки учасників відповіли правильно.
+  questions: { text: string; correctAnswer: string; correctCount: number }[];
 }
 
 export type SessionError =

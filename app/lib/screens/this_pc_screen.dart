@@ -11,6 +11,7 @@ import '../qr_code.dart';
 import '../room_connection.dart';
 import '../server_url.dart';
 import '../system_controller.dart';
+import 'big_screen_view.dart';
 import 'launch_items_view.dart';
 import 'widget_view.dart';
 
@@ -115,8 +116,8 @@ class _ThisPcScreenState extends State<ThisPcScreen> {
   /// Кнопка «назад» спершу ховає віджет, а потім закриває екран.
   void _back() {
     final connection = _connection;
-    if (connection?.shownWidget == null) return _close();
-    connection?.hideWidget();
+    if (connection == null || !connection.isScreenBusy) return _close();
+    connection.hideWidget();
   }
 
   @override
@@ -131,14 +132,14 @@ class _ThisPcScreenState extends State<ThisPcScreen> {
           ? _buildPage(context)
           : ListenableBuilder(
               listenable: connection,
-              builder: (context, _) => connection.shownWidget == null
-                  ? _buildPage(context)
-                  : _buildWidget(connection),
+              builder: (context, _) => connection.isScreenBusy
+                  ? _buildWidget(connection)
+                  : _buildPage(context),
             ),
     );
   }
 
-  /// Віджет на весь екран. Закрити його можна натисканням або клавішею Esc.
+  /// Віджет або кімната на весь екран. Закрити його можна натисканням або клавішею Esc.
   Widget _buildWidget(RoomConnection connection) => CallbackShortcuts(
     bindings: {
       const SingleActivator(LogicalKeyboardKey.escape): connection.hideWidget,
@@ -147,10 +148,17 @@ class _ThisPcScreenState extends State<ThisPcScreen> {
       autofocus: true,
       child: GestureDetector(
         onTap: connection.hideWidget,
-        child: WidgetView(
-          widget: connection.shownWidget!,
-          photoPath: connection.shownPhotoPath,
-        ),
+        child: switch ((connection.shownWidget, connection.screenRoom)) {
+          (final shown?, _) => WidgetView(
+            widget: shown,
+            photoPath: connection.shownPhotoPath,
+          ),
+          (_, final room?) => BigScreenView(
+            room: room,
+            serverUrl: connection.serverUrl,
+          ),
+          _ => const SizedBox(),
+        },
       ),
     ),
   );

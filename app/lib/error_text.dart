@@ -15,7 +15,7 @@ String errorText(String code) => switch (code) {
   'quiz_not_found' => 'вікторину вже видалено',
   'session_active' =>
     'попередня кімната ще відкрита, поверніться до неї з головного екрана',
-  'session_not_found' => 'кімнату вже закрито',
+  'session_not_found' => 'зараз немає відкритої кімнати',
   'wrong_phase' => 'зараз цього зробити не можна',
   'template_empty' => 'у шаблоні не лишилося дій',
   'template_running' => 'шаблон уже виконується',

@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import { after, afterEach, beforeEach, describe, test } from "node:test";
-import type { GuestState, HostState } from "@kimnata/shared/sessions";
+import type { GuestState, HostState, ScreenState } from "@kimnata/shared/sessions";
 import { io, type Socket } from "socket.io-client";
 import { buildApp } from "../src/app.ts";
 import { createPool } from "../src/db.ts";
+import { createCsv } from "../src/session-results.ts";
 
 const connectionString = process.env["DATABASE_URL"];
 const skip = connectionString ? false : "немає DATABASE_URL: створіть .env і запустіть базу";
@@ -30,7 +31,9 @@ class Peer<T> {
       change();
       for (const check of this.#waiting) check();
     };
-    this.socket.on("session:state", (data: unknown) => update(() => (this.state = pick(data))));
+    for (const event of ["session:state", "session:screen"]) {
+      this.socket.on(event, (data: unknown) => update(() => (this.state = pick(data))));
+    }
     this.socket.on("session:closed", () => update(() => (this.closed = true)));
     this.socket.on("connect_error", (error) => update(() => (this.error = error.message)));
   }
@@ -290,6 +293,89 @@ describe("кімната наживо", { skip }, () => {
     }
     await control("close");
     assert.deepEqual(await attempt({ code, name: "Іван" }), [404, "session_not_found"]);
+  });
+
+  async function addScreen(token: string) {
+    const { code, secret } = (await post("/pairing/start", { name: "Екран", platform: "windows" })).json();
+    await post("/pairing/confirm", { code }, token);
+    const { deviceKey } = (await post("/pairing/claim", { secret })).json();
+    const screen = new Peer<ScreenState | null>(
+      url,
+      { deviceKey },
+      (data) => (data as { session: ScreenState | null }).session,
+    );
+    peers.push(screen);
+    return screen;
+  }
+
+  test("великий екран отримує кімнату лише свого власника й не керує нею", async () => {
+    const { token, code, id, control } = await openRoom();
+    const screen = await addScreen(token);
+    await screen.until(({ state }) => state?.code === code);
+    const foreign = await addScreen(await addOwner());
+    await foreign.until(({ state }) => state === null);
+
+    await join(code, "Оля");
+    await control("next");
+    await screen.until(({ state }) => state?.phase === "question");
+    assert.doesNotMatch(JSON.stringify(screen.state), /correctOption|Секрет/);
+    const command = { sessionId: id, command: "next" };
+    assert.deepEqual(await screen.send("session:control", command), { ok: false, error: "forbidden" });
+    assert.equal(foreign.state, null);
+    await control("close");
+    await screen.until(({ state }) => state === null);
+  });
+
+  test("підсумок бачить лише власник, а непоставлених питань у ньому немає", async () => {
+    const { token, code, id, control } = await openRoom();
+    const olia = await join(code, "Оля");
+    await join(code, '=1+1;"х"');
+    await control("next");
+    await olia.guest.until(({ state }) => state?.phase === "question");
+    await olia.guest.send("quiz:answer", { questionIndex: 0, option: 0 });
+    await control("reveal");
+    await control("close");
+
+    const get = (path: string, token?: string) =>
+      app.inject({ url: path, headers: token ? { authorization: `Bearer ${token}` } : {} });
+    const summary = (await get(`/sessions/${id}/summary`, token)).json();
+    assert.deepEqual(summary.questions, [{ text: "2 + 2?", correctAnswer: "4", correctCount: 1 }]);
+    assert.deepEqual(summary.participants.map(({ place }: { place: number }) => place), [1, 2]);
+    const { sessions } = (await get("/sessions", token)).json();
+    assert.deepEqual([sessions.length, sessions[0].id, sessions[0].participantCount], [1, id, 2]);
+
+    const csv = await get(`/sessions/${id}/csv`, token);
+    assert.match(String(csv.headers["content-type"]), /^text\/csv/);
+    const lines = csv.body.split("\r\n");
+    assert.equal(lines[0], `\uFEFF"Місце";"Ім'я";"Бали";"Правильних";"1. 2 + 2?"`);
+    // Ім'я лишається однією коміркою й не стає формулою.
+    assert.equal(lines[2], `2;"'=1+1;""х""";0;0;""`);
+
+    const stranger = await addOwner();
+    for (const path of ["summary", "csv"]) {
+      assert.equal((await get(`/sessions/${id}/${path}`, stranger)).statusCode, 404);
+      assert.equal((await get(`/sessions/${id}/${path}`)).statusCode, 401);
+    }
+    assert.deepEqual((await get("/sessions", stranger)).json(), { sessions: [] });
+  });
+
+  test("CSV показує відповіді та однакові місця", () => {
+    const csv = createCsv({
+      id: "",
+      name: "",
+      createdAt: new Date(),
+      questions: quiz.questions,
+      participants: [
+        { name: "Оля", score: 900, answers: [0, 0] },
+        { name: "Іван", score: 900, answers: [null, 1] },
+      ],
+    });
+    assert.deepEqual(csv.split("\r\n").slice(1), [
+      '1;"Оля";900;1;"4";"5"',
+      '1;"Іван";900;1;"";"6"',
+      '"";"Правильна відповідь";"";"";"4";"6"',
+      "",
+    ]);
   });
 
   test("коди не можна перебирати швидко", async () => {

@@ -63,7 +63,11 @@ class _SessionStartScreenState extends State<SessionStartScreen> {
     // Замінюємо цей екран: «назад» з кімнати веде до списку вікторин.
     await Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
-        builder: (_) => HostScreen(connection: widget.connection),
+        builder: (_) => HostScreen(
+          api: widget.api,
+          session: widget.session,
+          connection: widget.connection,
+        ),
       ),
     );
   }

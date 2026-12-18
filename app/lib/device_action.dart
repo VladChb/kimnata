@@ -48,6 +48,8 @@ sealed class DeviceAction {
           when json.length == 2:
         final widget = ScreenWidget.tryParse(widgetJson);
         return widget == null ? null : ShowWidgetAction(widget);
+      case {'type': 'show_session'} when json.length == 1:
+        return const ShowSessionAction();
       default:
         return null;
     }
@@ -172,4 +174,13 @@ class ShowWidgetAction extends DeviceAction {
     'type': 'show_widget',
     'widget': widget?.toJson() ?? {'kind': 'none'},
   };
+}
+
+/// Показує великий екран кімнати. Власник має лише одну відкриту кімнату,
+/// тому її номер не потрібен.
+class ShowSessionAction extends DeviceAction {
+  const ShowSessionAction();
+
+  @override
+  Map<String, Object> toJson() => {'type': 'show_session'};
 }

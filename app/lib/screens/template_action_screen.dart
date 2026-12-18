@@ -13,6 +13,7 @@ const _volumeChoice = 'Гучність';
 const _widgetChoice = 'Показати віджет';
 
 const _hideWidget = ShowWidgetAction(null);
+const _showSession = ShowSessionAction();
 
 /// Дії без параметрів. Ключ — їхня назва у списку.
 final _simpleActions = {
@@ -23,6 +24,7 @@ final _simpleActions = {
     const MuteAction(false),
     for (final command in PowerCommand.values) PowerAction(command),
     _hideWidget,
+    _showSession,
   ])
     actionText(action, const []): action,
 };
@@ -87,9 +89,10 @@ class _TemplateActionScreenState extends State<TemplateActionScreen> {
   List<String> get _choices => [
     if (!_isScreenOnly) ...[_siteChoice, _launchChoice, _volumeChoice],
     _widgetChoice,
-    // Телефон і планшет уміють лише показати або сховати віджет.
+    // Телефон і планшет уміють лише показувати.
     for (final MapEntry(key: text, value: action) in _simpleActions.entries)
-      if (!_isScreenOnly || action == _hideWidget) text,
+      if (!_isScreenOnly || action == _hideWidget || action == _showSession)
+        text,
   ];
 
   /// Вибраний пристрій може не вміти того, що було вибрано раніше.

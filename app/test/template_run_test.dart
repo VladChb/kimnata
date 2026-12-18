@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kimnata/device_action.dart';
 import 'package:kimnata/hosted_room.dart';
 import 'package:kimnata/room_connection.dart';
 import 'package:kimnata/screens/templates_screen.dart';
@@ -34,6 +35,10 @@ class FakeConnection extends RoomConnection {
     calls.add('${command.name} $id');
     return error;
   }
+
+  @override
+  Future<void> sendAction(String deviceId, DeviceAction action) async =>
+      calls.add('${action.toJson()['type']} $deviceId');
 
   /// Так само сервер надсилає стан кімнати.
   void showRoom(Map<String, Object?>? json) {

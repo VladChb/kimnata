@@ -8,6 +8,7 @@ import '../quiz_library.dart';
 import '../room_connection.dart';
 import 'device_dialogs.dart';
 import 'quiz_editor_screen.dart';
+import 'session_history_screen.dart';
 import 'session_start_screen.dart';
 
 /// Вікторини власника та готова бібліотека.
@@ -17,11 +18,15 @@ class QuizzesScreen extends StatefulWidget {
     required this.api,
     required this.session,
     required this.connection,
+    this.isForGuests = false,
   });
 
   final ApiClient api;
   final Session session;
   final RoomConnection connection;
+
+  /// true: натискання на вікторину не редагує її, а готує кімнату.
+  final bool isForGuests;
 
   @override
   State<QuizzesScreen> createState() => _QuizzesScreenState();
@@ -91,7 +96,23 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
     final quizzes = _quizzes;
     final error = _error;
     return Scaffold(
-      appBar: AppBar(title: const Text('Вікторини')),
+      appBar: AppBar(
+        title: Text(widget.isForGuests ? 'Виберіть вікторину' : 'Вікторини'),
+        actions: [
+          IconButton(
+            tooltip: 'Минулі ігри',
+            icon: const Icon(Icons.history),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => SessionHistoryScreen(
+                  api: widget.api,
+                  session: widget.session,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(24),
@@ -120,7 +141,7 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
                 contentPadding: EdgeInsets.zero,
                 title: Text(quiz.name),
                 subtitle: Text(_describe(quiz)),
-                onTap: () => _edit(quiz),
+                onTap: () => widget.isForGuests ? _host(quiz) : _edit(quiz),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [

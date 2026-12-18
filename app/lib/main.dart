@@ -64,6 +64,8 @@ class KimnataApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Кімната',
+      // Стрічка DEBUG закривала б код кімнати на великому екрані.
+      debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
           seedColor: const Color(0xFF4A2F6E),

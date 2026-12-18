@@ -84,6 +84,7 @@ void main() {
   testWidgets('до відкритої кімнати можна повернутися', (tester) async {
     await open(tester);
     expect(find.text('Повернутися до кімнати'), findsNothing);
+    expect(find.text('Покликати гостей'), findsOneWidget);
     connection.showRoom({
       'id': 's1',
       'code': '012345',
@@ -93,6 +94,7 @@ void main() {
       'question': null,
     });
     await tester.pump();
+    expect(find.text('Покликати гостей'), findsNothing);
     await tap(tester, find.text('Повернутися до кімнати'));
     expect(find.text('012 345'), findsOneWidget);
   });

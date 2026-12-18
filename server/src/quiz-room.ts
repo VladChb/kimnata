@@ -4,9 +4,11 @@ import type {
   ControlCommand,
   GuestState,
   HostState,
+  Mistake,
   OpenSessionInput,
   Phase,
   Ranked,
+  ScreenState,
   SessionReply,
   TimerState,
 } from "@kimnata/shared/sessions";
@@ -226,8 +228,7 @@ export class QuizRoom {
   }
 
   guestState(participantId: string): GuestState {
-    const ranked = this.#rank();
-    const { participant, place } = ranked.find((item) => item.participant.id === participantId)!;
+    const { participant, place } = this.#rank().find((item) => item.participant.id === participantId)!;
     const question = this.#question;
     const answer = participant.answers.get(this.#index);
     return {
@@ -253,10 +254,55 @@ export class QuizRoom {
                   : null,
             }
           : null,
-      top: this.info.showNames
-        ? ranked.slice(0, TOP_SIZE).map(({ participant: { name, score }, place }): Ranked => ({ name, score, place }))
-        : [],
+      top: this.#top(),
+      mistakes: this.phase === "finished" ? this.#mistakes(participant) : [],
     };
+  }
+
+  screenState(): ScreenState {
+    const question = this.#question;
+    const { code, quizName, showNames } = this.info;
+    return {
+      code,
+      quizName,
+      phase: this.phase,
+      // За порядком входу, щоб фігури не міняли місць після кожного питання.
+      people: [...this.#participants.values()].map(({ name, answers }) => ({
+        name: showNames ? name : null,
+        hasAnswered: answers.has(this.#index),
+      })),
+      question:
+        question && this.phase !== "finished"
+          ? {
+              ...this.#questionState(question),
+              result:
+                this.phase === "reveal"
+                  ? {
+                      correctOption: question.correctOption,
+                      explanation: question.explanation,
+                      counts: this.#countAnswers(question),
+                    }
+                  : null,
+            }
+          : null,
+      top: this.#top(),
+    };
+  }
+
+  #top(): Ranked[] {
+    if (!this.info.showNames) return [];
+    return this.#rank()
+      .slice(0, TOP_SIZE)
+      .map(({ participant: { name, score }, place }) => ({ name, score, place }));
+  }
+
+  #mistakes({ answers }: Participant): Mistake[] {
+    return this.questions.flatMap(({ text, options, correctOption, explanation }, index) => {
+      const option = answers.get(index)?.option;
+      if (option === correctOption) return [];
+      const answer = option === undefined ? null : options[option]!;
+      return [{ text, answer, correctAnswer: options[correctOption]!, explanation }];
+    });
   }
 
   #questionState(question: Question) {

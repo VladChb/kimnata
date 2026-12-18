@@ -25,6 +25,7 @@ String actionText(DeviceAction action, List<RemoteItem> items) =>
         PowerCommand.sleep => 'Сон',
         PowerCommand.shutdown => 'Вимкнути ПК',
       },
+      ShowSessionAction() => 'Показати кімнату',
       ShowWidgetAction(:final widget) => switch (widget) {
         null => 'Сховати віджет',
         ClockWidget() => 'Показати годинник',

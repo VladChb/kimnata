@@ -9,6 +9,7 @@ import 'device_action.dart';
 import 'error_text.dart';
 import 'hosted_room.dart';
 import 'launch_items.dart';
+import 'screen_room.dart';
 import 'screen_widget.dart';
 import 'system_controller.dart';
 import 'template_run.dart';
@@ -93,6 +94,14 @@ class RoomConnection extends ChangeNotifier {
   /// Шлях до фото для показаного віджета.
   String? shownPhotoPath;
 
+  /// Працює на пристрої: відкрита кімната власника або null.
+  ScreenRoom? screenRoom;
+
+  /// Працює на пристрої: замість віджета показуємо великий екран кімнати.
+  bool isRoomShown = false;
+
+  bool get isScreenBusy => shownWidget != null || isRoomShown;
+
   // Створюється під час першого звертання, а з'єднується в connect().
   late final io.Socket _socket = io.io(
     // Лише схема, адреса й порт: шлях після них Socket.IO вважає
@@ -145,6 +154,14 @@ class RoomConnection extends ChangeNotifier {
     _socket.on('session:state', (Object? data) {
       if (data case {'session': final Object? session}) {
         hostedRoom = HostedRoom.tryParse(session);
+        _update(message);
+      }
+    });
+    _socket.on('session:screen', (Object? data) {
+      if (data case {'session': final Object? session}) {
+        screenRoom = ScreenRoom.tryParse(session);
+        // Кімнату закрили, тому показувати більше нічого.
+        if (screenRoom == null && isRoomShown) hideWidget();
         _update(message);
       }
     });
@@ -339,6 +356,8 @@ class RoomConnection extends ChangeNotifier {
           await hideWidget();
         case ShowWidgetAction(:final widget?):
           return await _showWidget(controller, widget);
+        case ShowSessionAction():
+          return await _showRoom(controller);
         case null:
           return 'invalid_action';
       }
@@ -364,15 +383,26 @@ class RoomConnection extends ChangeNotifier {
     }
     shownPhotoPath = photoPath;
     shownWidget = widget;
+    isRoomShown = false;
     await controller.showScreen(true);
     return null;
   }
 
-  /// Ховає віджет за командою або коли його закрили на самому пристрої.
+  Future<String?> _showRoom(SystemController controller) async {
+    if (screenRoom == null) return 'session_not_found';
+    shownWidget = null;
+    shownPhotoPath = null;
+    isRoomShown = true;
+    await controller.showScreen(true);
+    return null;
+  }
+
+  /// Ховає віджет або кімнату за командою або коли його закрили на самому пристрої.
   /// Відкрита програма чи сайт теж прибирає його, бо він поверх усіх вікон.
   Future<void> hideWidget() async {
-    if (shownWidget == null) return;
+    if (!isScreenBusy) return;
     shownWidget = null;
+    isRoomShown = false;
     shownPhotoPath = null;
     await systemController?.showScreen(false);
     _update(message);
@@ -447,7 +477,7 @@ class RoomConnection extends ChangeNotifier {
     _retryTimer?.cancel();
     _powerTimer?.cancel();
     launchItems?.removeListener(_reportItems);
-    if (shownWidget != null) systemController?.showScreen(false);
+    if (isScreenBusy) systemController?.showScreen(false);
     _socket.dispose();
     super.dispose();
   }

@@ -1,6 +1,6 @@
 # Стан проєкту
 
-**Поточний етап:** 4. Кімната й вікторина, частини 1 і 2 готові, далі частина 3. Етапи 1 і 2 завершено у Windows, на Android і в Ubuntu 18.12.2026, етап 3 власник підтвердив 18.12.2026 (в Ubuntu ще не перевірено).
+**Поточний етап:** 4. Кімната й вікторина, усі 3 частини написано, частина 3 чекає на перевірку власника. Етапи 1 і 2 завершено у Windows, на Android і в Ubuntu 18.12.2026, етап 3 власник підтвердив 18.12.2026 (в Ubuntu ще не перевірено).
 
 ## План етапу 4
 
@@ -8,7 +8,7 @@
 
 1. Вікторини: таблиці `quizzes` і `questions`, редактор питань у застосунку, готові теми за категоріями. **Готово, 18.12.2026 власник сказав іти далі.**
 2. Кімната наживо: код і QR, `guest/`, вхід за іменем, питання, таймер, бали, екран ведучого, перепідключення. **Готово, власник перевірив 18.12.2026.**
-3. Великий екран на вибраному пристрої (`show_session`), підсумок групи, CSV, «Покликати гостей».
+3. Великий екран на вибраному пристрої (`show_session`), підсумок групи, CSV, «Покликати гостей». **Готово, чекає на перевірку власника.**
 
 ## План етапу 3
 
@@ -56,10 +56,10 @@
 - Репозиторій Git, перший коміт із прототипом.
 - База в Docker, PostgreSQL 18.7: міграцію виконано, тести проходять без пропущених. Відкат міграції перевірено на тимчасовій базі PGlite.
 - Вхід на сервері: `server/src/auth.ts`, `server/src/password.ts`, таблиця `auth_tokens`.
-- Підключення пристрою на сервері: `server/src/pairing.ts`, `server/src/devices.ts`, таблиця `pairing_requests`. Доступ до Socket.IO перевіряє `server/src/clients.ts`. Виконання шаблонів: `server/src/template-runner.ts`, журнал: `server/src/template-runs.ts`. Розклад: `server/src/template-scheduler.ts`. Вікторини: `server/src/quizzes.ts`. Кімната: правила `server/src/quiz-room.ts`, вхід, події й запис у базу `server/src/sessions.ts`, роздавання сторінки `server/src/guest-page.ts`. Разом 94 тести сервера.
-- Сторінка учасника `guest/` (Svelte, Vite): вхід `JoinForm.svelte`, питання `Question.svelte`, рейтинг `Ranking.svelte`, зв'язок `room.svelte.ts`, ключ учасника `saved-key.ts`. Власних автотестів немає. `npm run dev` спершу збирає її в `guest/dist`.
+- Підключення пристрою на сервері: `server/src/pairing.ts`, `server/src/devices.ts`, таблиця `pairing_requests`. Доступ до Socket.IO перевіряє `server/src/clients.ts`. Виконання шаблонів: `server/src/template-runner.ts`, журнал: `server/src/template-runs.ts`. Розклад: `server/src/template-scheduler.ts`. Вікторини: `server/src/quizzes.ts`. Кімната: правила `server/src/quiz-room.ts`, вхід, події й запис у базу `server/src/sessions.ts`, роздавання сторінки `server/src/guest-page.ts`. Підсумок і CSV: `server/src/session-results.ts`. Разом 99 тестів сервера.
+- Сторінка учасника `guest/` (Svelte, Vite): вхід `JoinForm.svelte`, питання `Question.svelte`, рейтинг `Ranking.svelte`, власні помилки `Mistakes.svelte`, зв'язок `room.svelte.ts`, ключ учасника `saved-key.ts`. Власних автотестів немає. `npm run dev` спершу збирає її в `guest/dist`.
 - Сервер прототипу: `docs/PROTOCOL.md`, `shared/`, `server/`. 7 автотестів.
-- Застосунок `app/`: ролі «Пульт» і «Цей ПК», дії `open_url` і `slides`, екрани входу, «Цей ПК» і «Додати пристрій». Список і редактор шаблонів: `templates_screen.dart`, `template_editor_screen.dart`, `template_action_screen.dart`. Запуск і журнал: `template_run.dart`, `template_run_screen.dart`. Розклад: `template_schedule_screen.dart`. Віджети: `screen_widget.dart`, `widget_view.dart`, `widget_form.dart`, повний екран: `windows_screen.dart`, `android_system_controller.dart`. Кімната: `home_screen.dart`, `room_view.dart`, пульт: `remote_screen.dart`, приклади: `template_examples.dart`. Вікторини: `quiz.dart`, `quiz_library.dart`, `quizzes_screen.dart`, `quiz_editor_screen.dart`, `quiz_question_screen.dart`. Кімната ведучого: `hosted_room.dart`, `session_start_screen.dart`, `host_screen.dart`. 140 автотестів.
+- Застосунок `app/`: ролі «Пульт» і «Цей ПК», дії `open_url` і `slides`, екрани входу, «Цей ПК» і «Додати пристрій». Список і редактор шаблонів: `templates_screen.dart`, `template_editor_screen.dart`, `template_action_screen.dart`. Запуск і журнал: `template_run.dart`, `template_run_screen.dart`. Розклад: `template_schedule_screen.dart`. Віджети: `screen_widget.dart`, `widget_view.dart`, `widget_form.dart`, повний екран: `windows_screen.dart`, `android_system_controller.dart`. Кімната: `home_screen.dart`, `room_view.dart`, пульт: `remote_screen.dart`, приклади: `template_examples.dart`. Вікторини: `quiz.dart`, `quiz_library.dart`, `quizzes_screen.dart`, `quiz_editor_screen.dart`, `quiz_question_screen.dart`. Кімната ведучого: `hosted_room.dart`, `session_start_screen.dart`, `host_screen.dart`. Великий екран: `screen_room.dart`, `big_screen_view.dart`. Підсумок: `session_summary.dart`, `summary_screen.dart`, `session_history_screen.dart`, `file_saver.dart`. 151 автотест.
 - Windows і Android: власник проєкту підтвердив, що кнопка відкриває сайт і гортає слайди в PowerPoint (18.12.2026).
 - Вхід у застосунку (18.12.2026): програми для Windows і Android зібрано, вікно у Windows відкривається. На емуляторі Pixel 7 перевірено реєстрацію, збереження входу після перезапуску, вихід (токен зникає з бази) і неправильний пароль. Власник підтвердив вхід у Windows і на телефоні (18.12.2026). У Linux ще не перевірено.
 - Linux: написано `LinuxSystemController` і тести з імітацією запуску програм.
@@ -90,8 +90,8 @@ Node.js 24, Flutter 3.50.3 у `D:\flutter`, Visual Studio Community 2026 Insider
 
 ## Наступний крок
 
-1. Частина 3 етапу 4: погодити план і почати.
-2. В Ubuntu: `npm run migrate` (міграції 0006–0008), `npm ci` і перевірка віджета на весь екран. Вікно там виводить наперед `xdotool`, у Wayland це може не спрацювати.
+1. Власник перевіряє частину 3: великий екран на ПК, помилки учасника, CSV в Excel. Потім етап 5.
+2. В Ubuntu: `npm run migrate` (міграції 0006–0009), `npm ci` і перевірка віджета на весь екран. Вікно там виводить наперед `xdotool`, у Wayland це може не спрацювати.
 3. Шрифт Rubik зі специфікації: потрібен дозвіл на завантаження.
 4. Версія застосунку для браузера (пульт і віджети) ще не починалася.
 
@@ -129,6 +129,7 @@ Node.js 24, Flutter 3.50.3 у `D:\flutter`, Visual Studio Community 2026 Insider
 
 Ідеї поза поточним обсягом.
 
+- Видалення минулих ігор: зараз імена учасників і результати лишаються в базі, доки існує обліковий запис.
 - Пробудження ПК через Wake-on-LAN: телефон надсилає в локальну мережу спеціальний пакет. Потрібен кабель у вбудованому порту Realtek; увімкнення після повного вимкнення залежить від BIOS. На ПК власника не перевірено.
 - Телефон як тачпад: рух пальця рухає мишку ПК, дотик клацає, без картинки екрана. Потребує окремого рішення про безпеку: мишкою можна зробити на ПК будь-що, а не лише дії з дозволеного переліку. У Wayland може не працювати.
 - Перегляд екрана ПК на телефоні специфікація прямо виносить за межі роботи.

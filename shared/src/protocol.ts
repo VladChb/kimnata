@@ -71,6 +71,9 @@ export const actionSchema = z.discriminatedUnion("type", [
     type: z.literal("show_widget"),
     widget: widgetSchema,
   }),
+  // Великий екран кімнати. Власник має лише одну відкриту кімнату,
+  // тому її номер не потрібен, і дію можна наперед додати до шаблону.
+  z.strictObject({ type: z.literal("show_session") }),
 ]);
 
 // Пульт показує токен власника, ПК показує ключ пристрою.
