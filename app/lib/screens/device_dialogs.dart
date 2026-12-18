@@ -58,10 +58,17 @@ Future<bool> confirmTemplateRemoval(BuildContext context, String name) =>
       button: 'Видалити',
     );
 
+Future<bool> confirmQuizRemoval(BuildContext context, String name) => _confirm(
+  context,
+  title: 'Видалити «$name»?',
+  text: 'Вікторина та всі її питання зникнуть назавжди.',
+  button: 'Видалити',
+);
+
 Future<bool> confirmDiscard(BuildContext context) => _confirm(
   context,
   title: 'Вийти без збереження?',
-  text: 'Зміни в шаблоні буде втрачено.',
+  text: 'Незбережені зміни буде втрачено.',
   button: 'Вийти',
 );
 

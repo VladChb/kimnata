@@ -9,6 +9,7 @@
     "./devices": "./src/devices.ts",
     "./errors": "./src/errors.ts",
     "./pairing": "./src/pairing.ts",
+    "./quizzes": "./src/quizzes.ts",
     "./templates": "./src/templates.ts"
   },
   "dependencies": {

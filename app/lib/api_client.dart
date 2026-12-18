@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'quiz.dart';
 import 'template.dart';
 import 'template_run.dart';
 
@@ -155,6 +156,31 @@ class ApiClient {
     }
     throw const ApiException('internal_error');
   }
+
+  Future<List<Quiz>> listQuizzes(String url, String token) async {
+    final reply = await _send('GET', '$url/quizzes', token: token);
+    if (reply case {'quizzes': final List<Object?> items}) {
+      return [for (final item in items) ?Quiz.tryParse(item)];
+    }
+    throw const ApiException('internal_error');
+  }
+
+  /// Створює вікторину, а якщо вона вже має номер, замінює.
+  Future<void> saveQuiz(String url, String token, Quiz quiz) {
+    final id = quiz.id;
+    return _send(
+      id == null ? 'POST' : 'PUT',
+      id == null ? '$url/quizzes' : '$url/quizzes/$id',
+      token: token,
+      body: quiz.toJson(),
+    );
+  }
+
+  Future<void> copyQuiz(String url, String token, String id) =>
+      _send('POST', '$url/quizzes/$id/copy', token: token);
+
+  Future<void> removeQuiz(String url, String token, String id) =>
+      _send('DELETE', '$url/quizzes/$id', token: token);
 
   Future<FoundDevice> _sendCode(String url, String token, String code) async {
     final reply = await _send('POST', url, token: token, body: {'code': code});

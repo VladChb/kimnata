@@ -7,6 +7,7 @@ import { createAuthenticate } from "./clients.ts";
 import { listDevices, markDeviceSeen, registerDevices } from "./devices.ts";
 import { handleErrors } from "./http.ts";
 import { registerPairing } from "./pairing.ts";
+import { registerQuizzes } from "./quizzes.ts";
 import { registerRelay, type RelayServer } from "./relay.ts";
 import { registerTemplateRunner } from "./template-runner.ts";
 import { startScheduler } from "./template-scheduler.ts";
@@ -67,6 +68,7 @@ export function buildApp({
     registerPairing(scope, db, attemptsPerMinute);
     registerDevices(scope, db, relay);
     registerTemplates(scope, db, runner);
+    registerQuizzes(scope, db);
   });
 
   // Закриваємо з'єднання Socket.IO до зупинки HTTP-сервера.

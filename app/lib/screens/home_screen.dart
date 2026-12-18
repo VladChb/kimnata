@@ -8,6 +8,7 @@ import '../error_text.dart';
 import '../room_connection.dart';
 import '../template.dart';
 import 'add_device_screen.dart';
+import 'quizzes_screen.dart';
 import 'remote_screen.dart';
 import 'room_view.dart';
 import 'template_run_screen.dart';
@@ -207,6 +208,11 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ),
       child: const Text('Шаблони'),
+    ),
+    OutlinedButton(
+      onPressed: () =>
+          _open(QuizzesScreen(api: widget.api, session: widget.session)),
+      child: const Text('Вікторини'),
     ),
     OutlinedButton(
       onPressed: () => _open(
