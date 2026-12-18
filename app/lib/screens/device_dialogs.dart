@@ -31,11 +31,20 @@ Future<bool> confirmShutdown(BuildContext context, String name) => _confirm(
   button: 'Вимкнути',
 );
 
+Future<bool> confirmTemplateRun(BuildContext context, String name) => _confirm(
+  context,
+  title: 'Запустити «$name»?',
+  text:
+      'Шаблон присипляє або вимикає ПК. Збережіть роботу на них. '
+      'Увімкнути ПК можна буде лише вручну.',
+  button: 'Запустити',
+);
+
 Future<bool> confirmTemplateRemoval(BuildContext context, String name) =>
     _confirm(
       context,
       title: 'Видалити «$name»?',
-      text: 'Шаблон зникне назавжди. Пристрої лишаться.',
+      text: 'Шаблон і його журнал зникнуть назавжди. Пристрої лишаться.',
       button: 'Видалити',
     );
 

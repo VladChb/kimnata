@@ -68,6 +68,14 @@ class Template {
   final OfflinePolicy offlinePolicy;
   final List<TemplateAction> actions;
 
+  /// Чи є в шаблоні сон або вимкнення: запуск тоді треба підтвердити.
+  bool get stopsPc => actions.any(
+    (item) => switch (item.action) {
+      PowerAction(:final command) => command.stopsPc,
+      _ => false,
+    },
+  );
+
   /// Повертає null, якщо хоч щось не розпізнано. Інакше невідома дія
   /// зникла б без попередження після наступного збереження.
   static Template? tryParse(Object? json) {

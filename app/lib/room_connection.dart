@@ -9,6 +9,7 @@ import 'device_action.dart';
 import 'error_text.dart';
 import 'launch_items.dart';
 import 'system_controller.dart';
+import 'template_run.dart';
 
 enum DeviceRole { controller, pc }
 
@@ -72,6 +73,9 @@ class RoomConnection extends ChangeNotifier {
 
   /// Усі ПК власника, зокрема вимкнені.
   List<RemotePc> pcs = [];
+
+  /// Останні відомі запуски шаблонів. Ключ: номер шаблону.
+  final runs = <String, TemplateRun>{};
   String message = 'Підключення…';
 
   late final io.Socket _socket;
@@ -123,6 +127,8 @@ class RoomConnection extends ChangeNotifier {
     _socket.on('device:removed', (_) => _isRemoved = true);
     _socket.on('command:execute', _onExecute);
     _socket.on('command:result', _onResult);
+    _socket.on('template:progress', _onRun);
+    _socket.on('template:finished', _onRun);
     _socket.connect();
   }
 
@@ -137,6 +143,24 @@ class RoomConnection extends ChangeNotifier {
       'action': action.toJson(),
     });
     if (error != null) _update('Помилка: ${errorText(error)}');
+  }
+
+  /// Повертає null, якщо сервер почав запуск, або код помилки.
+  Future<String?> runTemplate(String id) => _sendTemplate('template:run', id);
+
+  Future<String?> stopTemplate(String id) => _sendTemplate('template:stop', id);
+
+  Future<String?> _sendTemplate(String event, String id) async {
+    // Без з'єднання пакет відклав би запуск і виконав його пізніше.
+    if (!isOnline) return 'server_unavailable';
+    return _request(event, {'templateId': id});
+  }
+
+  void _onRun(Object? data) {
+    final run = TemplateRun.tryParse(data);
+    if (run == null) return;
+    runs[run.templateId] = run;
+    _update(message);
   }
 
   void _onConnectError(Object? error) {
@@ -329,6 +353,9 @@ class RoomConnection extends ChangeNotifier {
   void _setOffline(String text) {
     isOnline = false;
     pcs = [];
+    // Поки зв'язку немає, запуск може завершитися. Ті, що тривають,
+    // сервер надішле знову після підключення.
+    runs.clear();
     _update(text);
   }
 

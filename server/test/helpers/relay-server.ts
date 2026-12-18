@@ -27,10 +27,12 @@ export async function startRelay(port: number, commandTimeoutMs: number) {
   const http = createServer((request, response) => {
     if (request.url === "/remove-pc") relay.deviceRemoved("owner", PC_ID);
     // Запит /send надсилає ПК команду в обхід сервера: повторну або прострочену.
-    if (request.url === "/send") {
+    // Запит /run надсилає пульту стан запуску шаблону.
+    const event = { "/send": "command:execute", "/run": "template:progress" }[request.url ?? ""];
+    if (event) {
       let body = "";
       request.on("data", (chunk) => (body += chunk));
-      request.on("end", () => io.emit("command:execute", JSON.parse(body)));
+      request.on("end", () => io.emit(event, JSON.parse(body)));
     }
     response.end();
   });

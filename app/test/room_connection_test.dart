@@ -282,6 +282,25 @@ void main() {
     expect(pc.message, contains('Підключіть його знову'));
   });
 
+  test('пульт отримує запуск шаблону, а після розриву забуває', () async {
+    await http.post(
+      Uri.parse('http://127.0.0.1:$port/run'),
+      body: jsonEncode({
+        'id': 'r1',
+        'templateId': 't1',
+        'state': 'running',
+        'startedAt': '2026-12-18T10:00:00.000Z',
+        'steps': <Object>[],
+      }),
+    );
+    await waitUntil(remote, () => remote.runs['t1']?.isRunning ?? false);
+    server.kill();
+    await waitUntil(remote, () => !remote.isOnline);
+    expect(remote.runs, isEmpty);
+    // Без зв'язку запуск не відкладається на потім.
+    expect(await remote.runTemplate('t1'), 'server_unavailable');
+  });
+
   group('команди в обхід сервера', () {
     /// Надсилає ПК команду напряму, щоб перевірити саме його захист.
     Future<void> send(String commandId, Duration timeLeft) => http.post(

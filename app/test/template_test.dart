@@ -208,15 +208,18 @@ void main() {
 
   testWidgets('копіювання і видалення з підтвердженням', (tester) async {
     await open(tester, [saved]);
-    await tap(tester, find.byTooltip('Копіювати'));
+    await tap(tester, find.byTooltip('Ще'));
+    await tap(tester, find.text('Копіювати'));
     expect(
       server.requests.any((r) => r.url.path == '/templates/t1/copy'),
       isTrue,
     );
-    await tap(tester, find.byTooltip('Видалити'));
+    await tap(tester, find.byTooltip('Ще'));
+    await tap(tester, find.text('Видалити'));
     await tap(tester, find.text('Скасувати'));
     expect(server.requests.any((r) => r.method == 'DELETE'), isFalse);
-    await tap(tester, find.byTooltip('Видалити'));
+    await tap(tester, find.byTooltip('Ще'));
+    await tap(tester, find.text('Видалити'));
     await tap(tester, find.text('Видалити'));
     expect(server.requests.any((r) => r.method == 'DELETE'), isTrue);
   });

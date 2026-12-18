@@ -12,6 +12,9 @@ String errorText(String code) => switch (code) {
   'pairing_not_found' => 'код неправильний або вже не діє',
   'device_not_found' => 'цей пристрій уже видалено',
   'template_not_found' => 'цей шаблон уже видалено',
+  'template_empty' => 'у шаблоні не лишилося дій',
+  'template_running' => 'шаблон уже виконується',
+  'template_not_running' => 'шаблон уже завершився',
   // Пульт
   'timeout' => 'немає відповіді',
   'expired' => 'команда запізнилася, спробуйте ще раз',

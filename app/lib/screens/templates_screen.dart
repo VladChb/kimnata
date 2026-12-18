@@ -7,6 +7,7 @@ import '../room_connection.dart';
 import '../template.dart';
 import 'device_dialogs.dart';
 import 'template_editor_screen.dart';
+import 'template_run_screen.dart';
 
 /// Список шаблонів власника.
 class TemplatesScreen extends StatefulWidget {
@@ -68,6 +69,20 @@ class _TemplatesScreenState extends State<TemplatesScreen> {
     if (isSaved ?? false) await _load();
   }
 
+  void _openRuns(Template template, {required bool startNow}) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => TemplateRunScreen(
+          api: widget.api,
+          session: widget.session,
+          connection: widget.connection,
+          template: template,
+          startNow: startNow,
+        ),
+      ),
+    );
+  }
+
   Future<void> _copy(String id) => _load(
     () => widget.api.copyTemplate(
       widget.session.serverUrl,
@@ -125,14 +140,27 @@ class _TemplatesScreenState extends State<TemplatesScreen> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     IconButton(
-                      tooltip: 'Копіювати',
-                      onPressed: () => _copy(template.id!),
-                      icon: const Icon(Icons.copy),
+                      tooltip: 'Запустити',
+                      onPressed: () => _openRuns(template, startNow: true),
+                      icon: const Icon(Icons.play_arrow),
                     ),
-                    IconButton(
-                      tooltip: 'Видалити',
-                      onPressed: () => _remove(template),
-                      icon: const Icon(Icons.delete),
+                    PopupMenuButton<VoidCallback>(
+                      tooltip: 'Ще',
+                      onSelected: (action) => action(),
+                      itemBuilder: (_) => [
+                        PopupMenuItem(
+                          value: () => _openRuns(template, startNow: false),
+                          child: const Text('Журнал'),
+                        ),
+                        PopupMenuItem(
+                          value: () => _copy(template.id!),
+                          child: const Text('Копіювати'),
+                        ),
+                        PopupMenuItem(
+                          value: () => _remove(template),
+                          child: const Text('Видалити'),
+                        ),
+                      ],
                     ),
                   ],
                 ),

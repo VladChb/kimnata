@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import 'template.dart';
+import 'template_run.dart';
 
 class ApiException implements Exception {
   const ApiException(this.code);
@@ -125,6 +126,23 @@ class ApiClient {
 
   Future<void> removeTemplate(String url, String token, String id) =>
       _send('DELETE', '$url/templates/$id', token: token);
+
+  /// Журнал шаблону, найновіші запуски перші.
+  Future<List<TemplateRun>> listRuns(
+    String url,
+    String token,
+    String templateId,
+  ) async {
+    final reply = await _send(
+      'GET',
+      '$url/templates/$templateId/runs',
+      token: token,
+    );
+    if (reply case {'runs': final List<Object?> items}) {
+      return [for (final item in items) ?TemplateRun.tryParse(item)];
+    }
+    throw const ApiException('internal_error');
+  }
 
   Future<FoundDevice> _sendCode(String url, String token, String code) async {
     final reply = await _send('POST', url, token: token, body: {'code': code});

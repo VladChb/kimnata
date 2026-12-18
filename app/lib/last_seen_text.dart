@@ -17,3 +17,10 @@ String lastSeenText(DateTime? lastSeenAt, DateTime now) {
 }
 
 String _twoDigits(int value) => value.toString().padLeft(2, '0');
+
+/// Дата й час запуску шаблону, наприклад «18.12 19:40».
+String dateTimeText(DateTime time) {
+  final local = time.toLocal();
+  return '${_twoDigits(local.day)}.${_twoDigits(local.month)} '
+      '${_twoDigits(local.hour)}:${_twoDigits(local.minute)}';
+}
