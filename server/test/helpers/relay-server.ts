@@ -19,16 +19,33 @@ const clients: Record<string, Client> = {
   "foreign-key": { role: "pc", userId: "foreign", deviceId: FOREIGN_PC_ID, name: "Чужий" },
 };
 
+export const SEEN_AT = "2026-01-01T12:00:00.000Z";
+
 // Справжня передача команд, але без бази. Перевірку за базою тестує access.test.ts.
 export async function startRelay(port: number, commandTimeoutMs: number) {
   const http = createServer();
   const io: RelayServer = new Server(http);
+  // Пристрій з'являється у списку після першого підключення.
+  const seen = new Set<string>();
   const relay = registerRelay(
     io,
     async (auth) => {
       const { token, deviceKey } = auth as { token?: string; deviceKey?: string };
       if (token === "broken-database") throw new Error("база недоступна (так задумано в тесті)");
       return clients[token ?? deviceKey ?? ""];
+    },
+    {
+      async list(userId) {
+        const devices = [];
+        for (const client of Object.values(clients)) {
+          if (client.role !== "pc" || client.userId !== userId || !seen.has(client.deviceId)) continue;
+          devices.push({ id: client.deviceId, name: client.name, lastSeenAt: new Date(SEEN_AT) });
+        }
+        return devices;
+      },
+      async markSeen(deviceId) {
+        seen.add(deviceId);
+      },
     },
     commandTimeoutMs,
   );

@@ -10,7 +10,14 @@ import 'system_controller.dart';
 
 enum DeviceRole { controller, pc }
 
-typedef OnlinePc = ({String deviceId, String name});
+typedef RemotePc = ({
+  String deviceId,
+  String name,
+  bool isOnline,
+
+  /// null, якщо ПК ще жодного разу не підключався.
+  DateTime? lastSeenAt,
+});
 
 /// З'єднання із сервером. ChangeNotifier повідомляє екран про зміни,
 /// як INotifyPropertyChanged у C#.
@@ -39,7 +46,9 @@ class RoomConnection extends ChangeNotifier {
   final Map<String, String> _auth;
 
   bool isOnline = false;
-  List<OnlinePc> pcs = [];
+
+  /// Усі ПК власника, зокрема вимкнені.
+  List<RemotePc> pcs = [];
   String message = 'Підключення…';
 
   late final io.Socket _socket;
@@ -126,8 +135,17 @@ class RoomConnection extends ChangeNotifier {
           if (device case {
             'deviceId': final String deviceId,
             'name': final String name,
+            'online': final bool isOnline,
+            'lastSeenAt': final String? lastSeenAt,
           })
-            (deviceId: deviceId, name: name),
+            (
+              deviceId: deviceId,
+              name: name,
+              isOnline: isOnline,
+              lastSeenAt: lastSeenAt == null
+                  ? null
+                  : DateTime.tryParse(lastSeenAt),
+            ),
       ];
       _update(message);
     }

@@ -9,6 +9,12 @@ import {
 import type { DefaultEventsMap, Server, Socket } from "socket.io";
 import type { Authenticate, Client } from "./clients.ts";
 
+// Дані про пристрої. У тестах базу замінює проста реалізація в пам'яті.
+export interface DeviceStore {
+  list(userId: string): Promise<{ id: string; name: string; lastSeenAt: Date | null }[]>;
+  markSeen(deviceId: string): Promise<void>;
+}
+
 interface SocketData {
   client: Client;
 }
@@ -31,24 +37,35 @@ const controllersOf = (userId: string) => `controllers:${userId}`;
 const tokenRoom = (tokenHash: string) => `token:${tokenHash}`;
 
 // Передає команди від пульта до ПК того самого власника, а результати назад.
-export function registerRelay(io: RelayServer, authenticate: Authenticate, commandTimeoutMs: number) {
+export function registerRelay(
+  io: RelayServer,
+  authenticate: Authenticate,
+  store: DeviceStore,
+  commandTimeoutMs: number,
+) {
   // ПК онлайн. Ключ: deviceId з бази. Map у TypeScript схожий на Dictionary у C#.
   const pcs = new Map<string, RelaySocket>();
   // Ключ: commandId.
   const pending = new Map<string, PendingCommand>();
 
-  function onlinePcs(userId: string) {
-    const devices = [];
-    for (const { data } of pcs.values()) {
-      if (data.client.role === "pc" && data.client.userId === userId) {
-        devices.push({ deviceId: data.client.deviceId, name: data.client.name });
-      }
-    }
-    return { devices };
-  }
+  // Запити до бази йдуть по черзі, щоб старіший список не прийшов після новішого.
+  let queue = Promise.resolve();
 
-  function sendStatus(userId: string): void {
-    io.to(controllersOf(userId)).emit("device:status", onlinePcs(userId));
+  // Надсилає пультам власника всі його пристрої зі статусом.
+  // seenDeviceId: пристрій, який щойно підключився або зник.
+  function sendStatus(userId: string, seenDeviceId?: string): void {
+    queue = queue
+      .then(async () => {
+        if (seenDeviceId) await store.markSeen(seenDeviceId);
+        const devices = (await store.list(userId)).map(({ id, name, lastSeenAt }) => ({
+          deviceId: id,
+          name,
+          online: pcs.has(id),
+          lastSeenAt,
+        }));
+        io.to(controllersOf(userId)).emit("device:status", { devices });
+      })
+      .catch((error: unknown) => console.error("Не вдалося надіслати статус:", error));
   }
 
   function finish(command: PendingCommand, result: CommandResult): void {
@@ -86,13 +103,13 @@ export function registerRelay(io: RelayServer, authenticate: Authenticate, comma
 
     if (client.role === "controller") {
       void socket.join([controllersOf(client.userId), tokenRoom(client.tokenHash)]);
-      socket.emit("device:status", onlinePcs(client.userId));
+      sendStatus(client.userId);
     } else {
       // Після розриву мережі старе з'єднання ще може вважатися живим, тому замінюємо його.
       const previous = pcs.get(client.deviceId);
       pcs.set(client.deviceId, socket);
       previous?.disconnect();
-      sendStatus(client.userId);
+      sendStatus(client.userId, client.deviceId);
     }
 
     handle("command:execute", (data) => {
@@ -140,11 +157,13 @@ export function registerRelay(io: RelayServer, authenticate: Authenticate, comma
       // Якщо цей ПК уже підключився знову, його нове з'єднання не чіпаємо.
       if (pcs.get(client.deviceId) !== socket) return;
       pcs.delete(client.deviceId);
-      sendStatus(client.userId);
+      sendStatus(client.userId, client.deviceId);
     });
   });
 
   return {
+    // Чекає, доки запишуться останні зміни. Потрібно перед зупинкою сервера.
+    flush: () => queue,
     // Після виходу токен не діє, тому закриваємо і вже відкриті з'єднання.
     disconnectToken(tokenHash: string): void {
       io.in(tokenRoom(tokenHash)).disconnectSockets();

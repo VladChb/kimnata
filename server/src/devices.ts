@@ -21,16 +21,30 @@ export async function findDevice(db: pg.Pool, deviceKey: string): Promise<Device
   return result.rows[0];
 }
 
+export interface DeviceInfo {
+  id: string;
+  name: string;
+  platform: Platform;
+  lastSeenAt: Date | null;
+}
+
+export async function listDevices(db: pg.Pool, userId: string): Promise<DeviceInfo[]> {
+  const result = await db.query<DeviceInfo>(
+    `SELECT id, name, platform, last_seen_at AS "lastSeenAt"
+     FROM devices WHERE user_id = $1 ORDER BY created_at`,
+    [userId],
+  );
+  return result.rows;
+}
+
+export async function markDeviceSeen(db: pg.Pool, deviceId: string): Promise<void> {
+  await db.query("UPDATE devices SET last_seen_at = now() WHERE id = $1", [deviceId]);
+}
+
 export function registerDevices(app: FastifyInstance, db: pg.Pool): void {
   app.get("/devices", async (request, reply) => {
     const user = await findUser(db, request);
     if (!user) return fail(reply, 401, "unauthorized");
-
-    const result = await db.query(
-      `SELECT id, name, platform, last_seen_at AS "lastSeenAt"
-       FROM devices WHERE user_id = $1 ORDER BY created_at`,
-      [user.id],
-    );
-    return { devices: result.rows };
+    return { devices: await listDevices(db, user.id) };
   });
 }

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { afterEach, beforeEach, test } from "node:test";
 import { io, type Socket } from "socket.io-client";
-import { ids, startRelay } from "./helpers/relay-server.ts";
+import { ids, SEEN_AT, startRelay } from "./helpers/relay-server.ts";
 
 const TIMEOUT_MS = 200;
 const next = { type: "slides", direction: "next" };
@@ -20,6 +20,10 @@ afterEach(async () => {
   for (const client of clients) client.disconnect();
   await relay.close();
 });
+
+function status(deviceId: string, name: string, online: boolean) {
+  return { deviceId, name, online, lastSeenAt: SEEN_AT };
+}
 
 function connect(auth: object): Socket {
   const client = io(`http://127.0.0.1:${relay.port}`, {
@@ -53,8 +57,8 @@ async function connectPc(deviceKey: string): Promise<Socket> {
 async function connectPair() {
   const pc = await connectPc("pc-key");
   const controller = connect({ token: "owner-token" });
-  const status = await receive(controller, "device:status");
-  assert.deepEqual(status, { devices: [{ deviceId: ids.pc, name: "ПК" }] });
+  const devices = await receive(controller, "device:status");
+  assert.deepEqual(devices, { devices: [status(ids.pc, "ПК", true)] });
   return { pc, controller, deviceId: ids.pc };
 }
 
@@ -114,13 +118,10 @@ test("пульт не бачить чужий ПК і не може ним ке�
   assert.deepEqual(await send(controller, "command:execute", command), { ok: false, error: "device_offline" });
 
   // Наступна зміна списку теж не містить чужого ПК.
-  const status = receive(controller, "device:status");
+  const devices = receive(controller, "device:status");
   await connectPc("second-key");
-  assert.deepEqual(await status, {
-    devices: [
-      { deviceId: ids.pc, name: "ПК" },
-      { deviceId: ids.secondPc, name: "Другий" },
-    ],
+  assert.deepEqual(await devices, {
+    devices: [status(ids.pc, "ПК", true), status(ids.secondPc, "Другий", true)],
   });
   assert.equal(received, 0);
 });
@@ -140,11 +141,11 @@ test("невідомий токен відхиляється, а збій баз
 test("нове з'єднання того самого ПК замінює старе", async () => {
   const { pc, controller, deviceId } = await connectPair();
   const closed = receive(pc, "disconnect");
-  const status = receive(controller, "device:status");
+  const devices = receive(controller, "device:status");
   const newPc = await connectPc("pc-key");
   await closed;
-  // ПК не зникає зі списку й не дублюється.
-  assert.deepEqual(await status, { devices: [{ deviceId, name: "ПК" }] });
+  // ПК не стає офлайн і не дублюється.
+  assert.deepEqual(await devices, { devices: [status(deviceId, "ПК", true)] });
 
   const command = receive(newPc, "command:execute");
   const reply = await send(controller, "command:execute", { commandId: randomUUID(), deviceId, action: next });
@@ -180,11 +181,15 @@ test("якщо ПК мовчить, пульт отримує timeout", async ()
   assert.deepEqual(await result, { commandId, ok: false, error: "timeout" });
 });
 
-test("після відключення ПК зникає зі списку й команда не проходить", async () => {
+test("вимкнений ПК лишається у списку як офлайн, а після повернення знову онлайн", async () => {
   const { pc, controller, deviceId } = await connectPair();
-  const status = receive(controller, "device:status");
+  const offline = receive(controller, "device:status");
   pc.disconnect();
-  assert.deepEqual(await status, { devices: [] });
+  assert.deepEqual(await offline, { devices: [status(deviceId, "ПК", false)] });
   const reply = await send(controller, "command:execute", { commandId: randomUUID(), deviceId, action: next });
   assert.deepEqual(reply, { ok: false, error: "device_offline" });
+
+  const online = receive(controller, "device:status");
+  await connectPc("pc-key");
+  assert.deepEqual(await online, { devices: [status(deviceId, "ПК", true)] });
 });

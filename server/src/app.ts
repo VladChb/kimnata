@@ -4,7 +4,7 @@ import type pg from "pg";
 import { Server } from "socket.io";
 import { registerAuth } from "./auth.ts";
 import { createAuthenticate } from "./clients.ts";
-import { registerDevices } from "./devices.ts";
+import { listDevices, markDeviceSeen, registerDevices } from "./devices.ts";
 import { handleErrors } from "./http.ts";
 import { registerPairing } from "./pairing.ts";
 import { registerRelay, type RelayServer } from "./relay.ts";
@@ -13,9 +13,18 @@ interface AppOptions {
   db: pg.Pool;
   commandTimeoutMs?: number;
   attemptsPerMinute?: number;
+  pingIntervalMs?: number;
+  pingTimeoutMs?: number;
 }
 
-export function buildApp({ db, commandTimeoutMs = 5000, attemptsPerMinute = 10 }: AppOptions) {
+export function buildApp({
+  db,
+  commandTimeoutMs = 5000,
+  attemptsPerMinute = 10,
+  // Разом це найдовший час, за який сервер помітить зникнення мережі: 15 секунд.
+  pingIntervalMs = 10_000,
+  pingTimeoutMs = 5_000,
+}: AppOptions) {
   const app = Fastify({ bodyLimit: 10_000 });
 
   const io: RelayServer = new Server(app.server, {
@@ -25,8 +34,18 @@ export function buildApp({ db, commandTimeoutMs = 5000, attemptsPerMinute = 10 }
       callback(null, request.headers.origin === undefined);
     },
     maxHttpBufferSize: 10_000,
+    pingInterval: pingIntervalMs,
+    pingTimeout: pingTimeoutMs,
   });
-  const relay = registerRelay(io, createAuthenticate(db), commandTimeoutMs);
+  const relay = registerRelay(
+    io,
+    createAuthenticate(db),
+    {
+      list: (userId) => listDevices(db, userId),
+      markSeen: (deviceId) => markDeviceSeen(db, deviceId),
+    },
+    commandTimeoutMs,
+  );
 
   app.get("/health", () => ({ status: "ok" }));
   void app.register(async (scope) => {
@@ -40,6 +59,7 @@ export function buildApp({ db, commandTimeoutMs = 5000, attemptsPerMinute = 10 }
   // Закриваємо з'єднання Socket.IO до зупинки HTTP-сервера.
   app.addHook("preClose", async () => {
     await io.close();
+    await relay.flush();
   });
 
   return app;

@@ -18,7 +18,7 @@ describe("доступ до Socket.IO", { skip }, () => {
   let emails: string[];
 
   async function start() {
-    app = buildApp({ db, attemptsPerMinute: 20 });
+    app = buildApp({ db, attemptsPerMinute: 20, pingIntervalMs: 200, pingTimeoutMs: 200 });
     await app.listen({ port: 0, host: "127.0.0.1" });
   }
 
@@ -102,7 +102,11 @@ describe("доступ до Socket.IO", { skip }, () => {
     await receive(connect({ deviceKey }), "connect");
 
     const controller = connect({ token: owner });
-    assert.deepEqual(await receive(controller, "device:status"), { devices: [{ deviceId, name: "Laptop" }] });
+    const { devices } = await receive(controller, "device:status");
+    assert.equal(devices.length, 1);
+    assert.equal(devices[0].deviceId, deviceId);
+    assert.equal(devices[0].name, "Laptop");
+    assert.equal(devices[0].online, true);
 
     const stranger = connect({ token: await addOwner() });
     assert.deepEqual(await receive(stranger, "device:status"), { devices: [] });
@@ -141,8 +145,31 @@ describe("доступ до Socket.IO", { skip }, () => {
     await app.close();
     await start();
     await receive(connect({ deviceKey }), "connect");
-    const status = await receive(connect({ token }), "device:status");
-    assert.deepEqual(status, { devices: [{ deviceId, name: "Laptop" }] });
+    const { devices } = await receive(connect({ token }), "device:status");
+    assert.equal(devices[0].deviceId, deviceId);
+    assert.equal(devices[0].online, true);
+  });
+
+  test("якщо мережа зникла без попередження, ПК стає офлайн, а час зберігається в базі", async () => {
+    const token = await addOwner();
+    const { deviceId, deviceKey } = await addPc(token, "Laptop");
+    const controller = connect({ token });
+    const before = await receive(controller, "device:status");
+    assert.deepEqual(before.devices[0], { deviceId, name: "Laptop", online: false, lastSeenAt: null });
+
+    // Такий «ПК» підключається, але не відповідає на перевірки зв'язку сервера,
+    // як комп'ютер, від якого від'єднали мережу.
+    const { port } = app.server.address() as AddressInfo;
+    const silentPc = new WebSocket(`ws://127.0.0.1:${port}/socket.io/?EIO=4&transport=websocket`);
+    const online = receive(controller, "device:status");
+    await once(silentPc, "open");
+    silentPc.send(`40${JSON.stringify({ deviceKey })}`);
+    assert.equal((await online).devices[0].online, true);
+
+    const { devices } = await receive(controller, "device:status");
+    assert.equal(devices[0].online, false);
+    const row = await db.query("SELECT last_seen_at FROM devices WHERE id = $1", [deviceId]);
+    assert.equal(devices[0].lastSeenAt, row.rows[0].last_seen_at.toISOString());
   });
 
   test("з'єднання зі сторінки браузера (є Origin) відхиляється навіть із токеном", async () => {

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../account.dart';
 import '../api_client.dart';
 import '../device_action.dart';
+import '../last_seen_text.dart';
 import '../room_connection.dart';
 import 'add_device_screen.dart';
 
@@ -143,12 +144,22 @@ class _HomeScreenState extends State<HomeScreen> {
       keyboardType: TextInputType.url,
       decoration: const InputDecoration(labelText: 'Адреса сайту'),
     ),
-    if (connection.pcs.isEmpty)
-      const Text('Немає підключених ПК', textAlign: TextAlign.center),
+    // Без зв'язку із сервером статус невідомий, тому список порожній.
+    if (connection.isOnline && connection.pcs.isEmpty)
+      const Text(
+        'Ще немає пристроїв. Поверніться й натисніть «Додати пристрій»',
+        textAlign: TextAlign.center,
+      ),
     for (final pc in connection.pcs) ...[
       Text(pc.name, style: Theme.of(context).textTheme.titleLarge),
+      Text(
+        pc.isOnline ? 'онлайн' : lastSeenText(pc.lastSeenAt, DateTime.now()),
+      ),
       FilledButton(
-        onPressed: () => _openSite(connection, pc.deviceId),
+        // Кнопка без дії (null) стає сірою.
+        onPressed: pc.isOnline
+            ? () => _openSite(connection, pc.deviceId)
+            : null,
         child: const Text('Відкрити сайт'),
       ),
       Row(
@@ -160,8 +171,12 @@ class _HomeScreenState extends State<HomeScreen> {
           ])
             Expanded(
               child: FilledButton(
-                onPressed: () =>
-                    connection.sendAction(pc.deviceId, SlidesAction(direction)),
+                onPressed: pc.isOnline
+                    ? () => connection.sendAction(
+                        pc.deviceId,
+                        SlidesAction(direction),
+                      )
+                    : null,
                 child: Text(label),
               ),
             ),

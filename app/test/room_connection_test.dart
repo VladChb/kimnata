@@ -74,7 +74,7 @@ void main() {
       serverUrl: 'http://127.0.0.1:$port',
       token: 'owner-token',
     )..connect();
-    await waitUntil(remote, () => remote.isOnline && remote.pcs.length == 1);
+    await waitUntil(remote, () => remote.pcs.any((pc) => pc.isOnline));
   });
 
   tearDown(() async {
@@ -139,6 +139,20 @@ void main() {
     await waitUntil(other, () => failures >= 2);
   });
 
+  test('вимкнений ПК показується офлайн, а після повернення онлайн', () async {
+    pc.dispose();
+    await waitUntil(remote, () => !remote.pcs.single.isOnline);
+    expect(remote.pcs.single.name, 'ПК');
+    expect(remote.pcs.single.lastSeenAt, DateTime.utc(2026, 1, 1, 12));
+
+    pc = RoomConnection.pc(
+      serverUrl: 'http://127.0.0.1:$port',
+      deviceKey: 'pc-key',
+      systemController: system,
+    )..connect();
+    await waitUntil(remote, () => remote.pcs.single.isOnline);
+  });
+
   test('чужий пульт не бачить цей ПК', () async {
     final stranger = RoomConnection.controller(
       serverUrl: 'http://127.0.0.1:$port',
@@ -173,7 +187,7 @@ void main() {
     expect(remote.message, "Немає з'єднання");
 
     server = await startServer();
-    await waitUntil(remote, () => remote.isOnline && remote.pcs.length == 1);
+    await waitUntil(remote, () => remote.pcs.any((pc) => pc.isOnline));
     await remote.sendAction(
       remote.pcs.single.deviceId,
       const SlidesAction(SlideDirection.previous),
