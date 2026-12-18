@@ -1,0 +1,22 @@
+# Запускає PostgreSQL. Паролі беруться з файлу .env.
+services:
+  db:
+    image: postgres:18.7-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?створіть .env за зразком .env.example}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?створіть .env за зразком .env.example}
+      POSTGRES_DB: ${POSTGRES_DB:?створіть .env за зразком .env.example}
+    ports:
+      # База доступна лише з цього комп'ютера, а не з усієї мережі.
+      - "127.0.0.1:5432:5432"
+    volumes:
+      # Дані лишаються після перезапуску контейнера.
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  db-data:
