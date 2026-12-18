@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../device_action.dart';
 import '../last_seen_text.dart';
 import '../room_connection.dart';
+import 'sound_controls.dart';
 
 /// Один ПК на пульті: назва, статус і кнопки команд.
 class PcCard extends StatelessWidget {
@@ -102,6 +103,7 @@ class PcCard extends StatelessWidget {
               ),
           ],
         ),
+        SoundControls(sound: pc.isOnline ? pc.sound : null, onAction: onAction),
       ],
     );
   }

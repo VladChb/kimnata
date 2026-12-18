@@ -178,6 +178,8 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     for (final pc in connection.pcs)
       PcCard(
+        // Ключ не дає повзунку перейти до іншого ПК, коли список змінився.
+        key: ValueKey(pc.deviceId),
         pc: pc,
         onAction: (action) => connection.sendAction(pc.deviceId, action),
         onOpenSite: () => _openSite(connection, pc.deviceId),

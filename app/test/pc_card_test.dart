@@ -1,13 +1,18 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kimnata/device_action.dart';
 import 'package:kimnata/screens/pc_card.dart';
+import 'package:kimnata/system_controller.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
   late List<Object> sent;
   setUp(() => sent = []);
 
-  Future<void> show(WidgetTester tester, {required bool isOnline}) {
+  Future<void> show(
+    WidgetTester tester, {
+    required bool isOnline,
+    Sound? sound = (level: 30, isMuted: false),
+  }) {
     // Ширина невеликого телефона: кнопки мають поміститися.
     tester.view.physicalSize = const Size(320, 800);
     tester.view.devicePixelRatio = 1;
@@ -24,6 +29,7 @@ void main() {
                   name: 'ПК',
                   isOnline: isOnline,
                   lastSeenAt: null,
+                  sound: sound,
                 ),
                 onAction: (action) => sent.add(action.toJson()),
                 onOpenSite: () => sent.add('site'),
@@ -67,12 +73,51 @@ void main() {
     );
   });
 
+  testWidgets('один рух повзунка надсилає одну команду', (tester) async {
+    await show(tester, isOnline: true);
+    expect(find.text('Гучність: 30'), findsOneWidget);
+    final finger = await tester.startGesture(
+      tester.getCenter(find.byType(Slider)),
+    );
+    for (var i = 0; i < 5; i++) {
+      await finger.moveBy(const Offset(15, 0));
+      await tester.pump();
+    }
+    // Новини від сервера посеред руху не збивають повзунок.
+    await show(tester, isOnline: true);
+    expect(find.text('Гучність: 30'), findsNothing);
+    expect(sent, isEmpty);
+    await finger.up();
+    await tester.pump();
+    expect(sent, hasLength(1));
+    final level = (sent.single as Map)['level'] as int;
+    expect(level, inInclusiveRange(51, 100));
+    expect(find.text('Гучність: $level'), findsOneWidget);
+
+    // Команда не вдалася: ПК і далі має 30, повзунок повертається.
+    await show(tester, isOnline: true);
+    expect(find.text('Гучність: 30'), findsOneWidget);
+  });
+
+  testWidgets('кнопка звуку просить протилежне до стану ПК', (tester) async {
+    await show(tester, isOnline: true);
+    await tester.tap(find.text('Вимкнути звук'));
+    await show(tester, isOnline: true, sound: (level: 30, isMuted: true));
+    await tester.tap(find.text('Увімкнути звук'));
+    expect(sent, [
+      {'type': 'mute', 'muted': true},
+      {'type': 'mute', 'muted': false},
+    ]);
+  });
+
   testWidgets('офлайн-ПК можна видалити, але не можна керувати ним', (
     tester,
   ) async {
     await show(tester, isOnline: false);
     await tapCommands(tester);
     await tester.tap(find.text('Відкрити сайт'));
+    await tester.tap(find.text('Вимкнути звук'));
+    await tester.drag(find.byType(Slider), const Offset(60, 0));
     expect(sent, isEmpty);
     await tester.tap(find.byTooltip('Видалити'));
     expect(sent, ['remove']);

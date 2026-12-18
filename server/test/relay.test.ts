@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { afterEach, beforeEach, test } from "node:test";
+import type { Sound } from "@kimnata/shared";
 import { io, type Socket } from "socket.io-client";
 import { ids, SEEN_AT, startRelay } from "./helpers/relay-server.ts";
 
@@ -21,8 +22,8 @@ afterEach(async () => {
   await relay.close();
 });
 
-function status(deviceId: string, name: string, online: boolean) {
-  return { deviceId, name, online, lastSeenAt: SEEN_AT };
+function status(deviceId: string, name: string, online: boolean, sound: Sound | null = null) {
+  return { deviceId, name, online, lastSeenAt: SEEN_AT, sound };
 }
 
 function connect(auth: object): Socket {
@@ -90,6 +91,11 @@ test("сервер відхиляє недозволені дії та не пе
     { type: "slides", command: "sideways" },
     { type: "media", command: "stop" },
     { type: "media" },
+    { type: "volume", level: -1 },
+    { type: "volume", level: 101 },
+    { type: "volume", level: 50.5 },
+    { type: "volume", level: "50" },
+    { type: "mute", muted: 1 },
     { ...next, extra: 1 },
   ];
   for (const action of badActions) {
@@ -104,18 +110,42 @@ test("сервер відхиляє недозволені дії та не пе
   assert.equal(received, 1);
 });
 
-test("чорний екран і керування музикою доходять до ПК", async () => {
+test("чорний екран, музика й звук доходять до ПК", async () => {
   const { pc, controller, deviceId } = await connectPair();
   for (const action of [
     { type: "slides", command: "black" },
     { type: "media", command: "play_pause" },
     { type: "media", command: "next" },
     { type: "media", command: "previous" },
+    { type: "volume", level: 0 },
+    { type: "volume", level: 100 },
+    { type: "mute", muted: true },
   ]) {
     const received = receive(pc, "command:execute");
     assert.deepEqual(await send(controller, "command:execute", { commandId: randomUUID(), deviceId, action }), { ok: true });
     assert.deepEqual((await received).action, action);
   }
+});
+
+test("гучність ПК бачить лише його власник і лише поки ПК онлайн", async () => {
+  const { pc, controller } = await connectPair();
+  const stranger = connect({ token: "foreign-token" });
+  assert.deepEqual(await receive(stranger, "device:status"), { devices: [] });
+  stranger.on("device:status", () => assert.fail("чужий пульт отримав статус"));
+
+  for (const bad of [{ level: 101, muted: false }, { level: 5.5, muted: false }, { level: 5 }, null]) {
+    assert.deepEqual(await send(pc, "device:sound", bad), { ok: false, error: "invalid_data" });
+  }
+  const sound = { level: 40, muted: true };
+  assert.deepEqual(await send(controller, "device:sound", sound), { ok: false, error: "forbidden" });
+
+  const changed = receive(controller, "device:status");
+  assert.deepEqual(await send(pc, "device:sound", sound), { ok: true });
+  assert.deepEqual(await changed, { devices: [status(ids.pc, "ПК", true, sound)] });
+
+  const offline = receive(controller, "device:status");
+  pc.disconnect();
+  assert.deepEqual(await offline, { devices: [status(ids.pc, "ПК", false)] });
 });
 
 test("ПК не може надсилати команди, а пульт не може звітувати за ПК", async () => {

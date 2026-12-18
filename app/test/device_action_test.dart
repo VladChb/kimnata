@@ -11,6 +11,9 @@ void main() {
       {'type': 'media', 'command': 'play_pause'},
       {'type': 'media', 'command': 'next'},
       {'type': 'media', 'command': 'previous'},
+      {'type': 'volume', 'level': 0},
+      {'type': 'volume', 'level': 100},
+      {'type': 'mute', 'muted': true},
     ]) {
       expect(DeviceAction.tryParse(json)?.toJson(), json);
     }
@@ -28,6 +31,11 @@ void main() {
       {'type': 'slides', 'command': 'up'},
       {'type': 'media', 'command': 'playPause'},
       {'type': 'media', 'command': 'stop'},
+      {'type': 'volume', 'level': -1},
+      {'type': 'volume', 'level': 101},
+      {'type': 'volume', 'level': 50.5},
+      {'type': 'volume', 'level': '50'},
+      {'type': 'mute', 'muted': 1},
       {'type': 'media', 'command': 'next', 'extra': 1},
       {'type': 'slides', 'command': 'next', 'extra': 1},
     ]) {

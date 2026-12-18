@@ -173,7 +173,7 @@ describe("доступ до Socket.IO", { skip }, () => {
     const { deviceId, deviceKey } = await addPc(token, "Laptop");
     const controller = connect({ token });
     const before = await receive(controller, "device:status");
-    assert.deepEqual(before.devices[0], { deviceId, name: "Laptop", online: false, lastSeenAt: null });
+    assert.deepEqual(before.devices[0], { deviceId, name: "Laptop", online: false, lastSeenAt: null, sound: null });
 
     // Такий «ПК» підключається, але не відповідає на перевірки зв'язку сервера,
     // як комп'ютер, від якого від'єднали мережу.

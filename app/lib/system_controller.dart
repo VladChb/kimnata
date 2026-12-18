@@ -1,5 +1,8 @@
 import 'device_action.dart';
 
+/// Гучність від 0 до 100 і чи вимкнено звук.
+typedef Sound = ({int level, bool isMuted});
+
 /// Системні дії на ПК. Для кожної ОС є окрема реалізація.
 /// `abstract interface class` у Dart відповідає `interface` у C#.
 /// Future у Dart — це Task у C#.
@@ -9,6 +12,14 @@ abstract interface class SystemController {
   Future<void> controlSlides(SlideCommand command);
 
   Future<void> controlMedia(MediaCommand command);
+
+  Future<void> setVolume(int level);
+
+  Future<void> setMuted(bool isMuted);
+
+  /// Повертає null, якщо гучність дізнатися не вдалося,
+  /// наприклад до ПК не під'єднано ні колонок, ні навушників.
+  Future<Sound?> readSound();
 }
 
 class SystemActionException implements Exception {

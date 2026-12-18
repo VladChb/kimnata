@@ -22,6 +22,8 @@ String errorText(String code) => switch (code) {
   'wayland_unsupported' =>
     'у сеансі Wayland слайдами керувати не можна, увійдіть у сеанс X11',
   'playerctl_missing' => 'на ПК не встановлено playerctl',
+  'wpctl_missing' => 'на ПК не встановлено wpctl',
+  'sound_failed' => 'не вдалося змінити гучність',
   'media_failed' => 'на ПК немає програми, яка зараз грає',
   _ => code,
 };

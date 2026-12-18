@@ -26,6 +26,21 @@ class FakeSystemController implements SystemController {
   @override
   Future<void> controlMedia(MediaCommand command) async =>
       calls.add('media ${command.code}');
+
+  Sound sound = (level: 30, isMuted: false);
+
+  @override
+  Future<void> setVolume(int level) async {
+    if (fail) throw const SystemActionException('sound_failed');
+    sound = (level: level, isMuted: sound.isMuted);
+  }
+
+  @override
+  Future<void> setMuted(bool isMuted) async =>
+      sound = (level: sound.level, isMuted: isMuted);
+
+  @override
+  Future<Sound?> readSound() async => sound;
 }
 
 const port = 3918;
@@ -163,6 +178,25 @@ void main() {
     await remote.sendAction(id, const MediaAction(MediaCommand.playPause));
     await waitUntil(remote, () => remote.message == 'ПК виконав команду');
     expect(system.calls, ['media play_pause']);
+  });
+
+  test('пульт бачить гучність ПК одразу та після кожної зміни', () async {
+    Future<void> waitForSound(int level, {required bool isMuted}) => waitUntil(
+      remote,
+      () => remote.pcs.single.sound == (level: level, isMuted: isMuted),
+    );
+
+    await waitForSound(30, isMuted: false);
+    final id = remote.pcs.single.deviceId;
+    await remote.sendAction(id, const VolumeAction(75));
+    await waitForSound(75, isMuted: false);
+    await remote.sendAction(id, const MuteAction(true));
+    await waitForSound(75, isMuted: true);
+
+    system.fail = true;
+    await remote.sendAction(id, const VolumeAction(10));
+    await waitUntil(remote, () => remote.message.contains('гучність'));
+    expect(remote.pcs.single.sound, (level: 75, isMuted: true));
   });
 
   test('ПК дізнається свою назву з бази', () async {

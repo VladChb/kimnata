@@ -5,6 +5,7 @@ import 'package:win32/win32.dart';
 
 import 'device_action.dart';
 import 'system_controller.dart';
+import 'windows_volume.dart';
 
 /// Викликає функції Windows напряму, як P/Invoke у C#.
 class WindowsSystemController implements SystemController {
@@ -50,6 +51,34 @@ class WindowsSystemController implements SystemController {
       MediaCommand.previous => VK_MEDIA_PREV_TRACK,
     };
     _pressKey(key, isExtended: true);
+  }
+
+  @override
+  Future<void> setVolume(int level) async =>
+      _changeSound((volume) => volume.level = level / 100);
+
+  @override
+  Future<void> setMuted(bool isMuted) async =>
+      _changeSound((volume) => volume.isMuted = isMuted);
+
+  void _changeSound(void Function(IAudioEndpointVolume volume) change) {
+    try {
+      withVolume(change);
+    } on WindowsException {
+      throw const SystemActionException('sound_failed');
+    }
+  }
+
+  @override
+  Future<Sound?> readSound() async {
+    try {
+      return withVolume<Sound>(
+        (volume) =>
+            (level: (volume.level * 100).round(), isMuted: volume.isMuted),
+      );
+    } on WindowsException {
+      return null;
+    }
   }
 
   /// [isExtended] — клавіша з додаткового блоку: навігація або мультимедіа.

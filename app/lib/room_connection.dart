@@ -18,6 +18,9 @@ typedef RemotePc = ({
 
   /// null, якщо ПК ще жодного разу не підключався.
   DateTime? lastSeenAt,
+
+  /// null, якщо ПК офлайн або ще не повідомив гучність.
+  Sound? sound,
 });
 
 /// З'єднання із сервером. ChangeNotifier повідомляє екран про зміни,
@@ -81,6 +84,7 @@ class RoomConnection extends ChangeNotifier {
     _socket.onConnect((_) {
       isOnline = true;
       _update('Підключено');
+      _reportSound();
     });
     _socket.onDisconnect(
       (_) => _setOffline(_isRemoved ? _keyInvalid : "З'єднання втрачено"),
@@ -168,6 +172,13 @@ class RoomConnection extends ChangeNotifier {
               lastSeenAt: lastSeenAt == null
                   ? null
                   : DateTime.tryParse(lastSeenAt),
+              sound: switch (device['sound']) {
+                {'level': final int level, 'muted': final bool isMuted} => (
+                  level: level,
+                  isMuted: isMuted,
+                ),
+                _ => null,
+              },
             ),
       ];
       _update(message);
@@ -212,6 +223,12 @@ class RoomConnection extends ChangeNotifier {
           await controller.controlSlides(command);
         case MediaAction(:final command):
           await controller.controlMedia(command);
+        case VolumeAction(:final level):
+          await controller.setVolume(level);
+          await _reportSound();
+        case MuteAction(:final isMuted):
+          await controller.setMuted(isMuted);
+          await _reportSound();
         case null:
           return 'invalid_action';
       }
@@ -219,6 +236,16 @@ class RoomConnection extends ChangeNotifier {
     } on SystemActionException catch (exception) {
       return exception.message;
     }
+  }
+
+  /// Працює на ПК: повідомляє справжню гучність, щоб пульт показав її.
+  Future<void> _reportSound() async {
+    final sound = await systemController?.readSound();
+    if (sound == null || _disposed || !isOnline) return;
+    _socket.emit('device:sound', {
+      'level': sound.level,
+      'muted': sound.isMuted,
+    });
   }
 
   void _onResult(Object? data) {

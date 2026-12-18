@@ -9,14 +9,17 @@ void main() {
   final calls = <List<String>>[];
   setUp(calls.clear);
 
-  LinuxSystemController create({int exitCode = 0, String session = 'x11'}) =>
-      LinuxSystemController(
-        sessionType: session,
-        run: (program, arguments) async {
-          calls.add([program, ...arguments]);
-          return exitCode;
-        },
-      );
+  LinuxSystemController create({
+    int exitCode = 0,
+    String session = 'x11',
+    String output = '',
+  }) => LinuxSystemController(
+    sessionType: session,
+    run: (program, arguments) async {
+      calls.add([program, ...arguments]);
+      return ProcessResult(0, exitCode, output, '');
+    },
+  );
 
   Matcher failsWith(String code) => throwsA(
     isA<SystemActionException>().having((e) => e.message, 'message', code),
@@ -61,6 +64,33 @@ void main() {
     ]);
   });
 
+  test('гучність змінює wpctl', () async {
+    final controller = create();
+    await controller.setVolume(40);
+    await controller.setMuted(true);
+    await controller.setMuted(false);
+    expect(calls, [
+      ['wpctl', 'set-volume', '@DEFAULT_AUDIO_SINK@', '40%'],
+      ['wpctl', 'set-mute', '@DEFAULT_AUDIO_SINK@', '1'],
+      ['wpctl', 'set-mute', '@DEFAULT_AUDIO_SINK@', '0'],
+    ]);
+  });
+
+  test('відповідь wpctl перетворюється на гучність', () async {
+    for (final (output, sound) in [
+      ('Volume: 0.40\n', (level: 40, isMuted: false)),
+      ('Volume: 0,29 [MUTED]\n', (level: 29, isMuted: true)),
+      ('Volume: 1.50\n', (level: 100, isMuted: false)),
+      ('щось інше', null),
+    ]) {
+      expect(await create(output: output).readSound(), sound, reason: output);
+    }
+    expect(
+      await create(exitCode: 1, output: 'Volume: 0.40').readSound(),
+      isNull,
+    );
+  });
+
   test('помилки програм не губляться', () async {
     final controller = create(exitCode: 1);
     await expectLater(
@@ -75,6 +105,7 @@ void main() {
       controller.controlMedia(MediaCommand.next),
       failsWith('media_failed'),
     );
+    await expectLater(controller.setVolume(40), failsWith('sound_failed'));
   });
 
   test('якщо програму не встановлено, про це є окрема помилка', () async {
@@ -91,5 +122,7 @@ void main() {
       controller.controlMedia(MediaCommand.next),
       failsWith('playerctl_missing'),
     );
+    await expectLater(controller.setMuted(true), failsWith('wpctl_missing'));
+    expect(await controller.readSound(), isNull);
   });
 }

@@ -18,6 +18,15 @@ class _FakeController implements SystemController {
 
   @override
   Future<void> controlMedia(MediaCommand command) async {}
+
+  @override
+  Future<void> setVolume(int level) async {}
+
+  @override
+  Future<void> setMuted(bool isMuted) async {}
+
+  @override
+  Future<Sound?> readSound() async => null;
 }
 
 void main() {

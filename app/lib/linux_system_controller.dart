@@ -3,19 +3,17 @@ import 'dart:io';
 import 'device_action.dart';
 import 'system_controller.dart';
 
-/// Запускає програму й повертає код її завершення.
+/// Запускає програму й повертає код її завершення та надрукований текст.
 /// У тестах замість справжнього запуску підставляємо свою функцію.
-typedef ProgramRunner = Future<int> Function(
+typedef ProgramRunner = Future<ProcessResult> Function(
   String program,
   List<String> arguments,
 );
 
-Future<int> _runProgram(String program, List<String> arguments) async {
-  // Process.run запускає програму напряму, без оболонки,
-  // тому текст із адреси не може стати окремою командою.
-  final result = await Process.run(program, arguments);
-  return result.exitCode;
-}
+// Process.run запускає програму напряму, без оболонки,
+// тому текст із адреси не може стати окремою командою.
+Future<ProcessResult> _runProgram(String program, List<String> arguments) =>
+    Process.run(program, arguments);
 
 class LinuxSystemController implements SystemController {
   LinuxSystemController({this.run = _runProgram, String? sessionType})
@@ -29,10 +27,13 @@ class LinuxSystemController implements SystemController {
     try {
       // Іноді xdg-open чекає, доки закриють браузер.
       // Якщо за 3 секунди помилки немає, вважаємо, що сайт відкрито.
-      final exitCode = await run('xdg-open', [
-        url.toString(),
-      ]).timeout(const Duration(seconds: 3), onTimeout: () => 0);
-      if (exitCode != 0) throw const SystemActionException('open_url_failed');
+      final result = await run('xdg-open', [url.toString()]).timeout(
+        const Duration(seconds: 3),
+        onTimeout: () => ProcessResult(0, 0, '', ''),
+      );
+      if (result.exitCode != 0) {
+        throw const SystemActionException('open_url_failed');
+      }
     } on ProcessException {
       throw const SystemActionException('open_url_failed');
     }
@@ -51,8 +52,10 @@ class LinuxSystemController implements SystemController {
       SlideCommand.black => 'b',
     };
     try {
-      final exitCode = await run('xdotool', ['key', key]);
-      if (exitCode != 0) throw const SystemActionException('key_press_failed');
+      final result = await run('xdotool', ['key', key]);
+      if (result.exitCode != 0) {
+        throw const SystemActionException('key_press_failed');
+      }
     } on ProcessException {
       throw const SystemActionException('xdotool_missing');
     }
@@ -68,10 +71,53 @@ class LinuxSystemController implements SystemController {
       MediaCommand.previous => 'previous',
     };
     try {
-      final exitCode = await run('playerctl', [argument]);
-      if (exitCode != 0) throw const SystemActionException('media_failed');
+      final result = await run('playerctl', [argument]);
+      if (result.exitCode != 0) {
+        throw const SystemActionException('media_failed');
+      }
     } on ProcessException {
       throw const SystemActionException('playerctl_missing');
+    }
+  }
+
+  /// Назва, під якою wpctl розуміє поточні колонки або навушники.
+  static const _speaker = '@DEFAULT_AUDIO_SINK@';
+
+  @override
+  Future<void> setVolume(int level) =>
+      _changeSound(['set-volume', _speaker, '$level%']);
+
+  @override
+  Future<void> setMuted(bool isMuted) =>
+      _changeSound(['set-mute', _speaker, isMuted ? '1' : '0']);
+
+  Future<void> _changeSound(List<String> arguments) async {
+    try {
+      final result = await run('wpctl', arguments);
+      if (result.exitCode != 0) {
+        throw const SystemActionException('sound_failed');
+      }
+    } on ProcessException {
+      throw const SystemActionException('wpctl_missing');
+    }
+  }
+
+  @override
+  Future<Sound?> readSound() async {
+    try {
+      final result = await run('wpctl', ['get-volume', _speaker]);
+      // Відповідь має вигляд «Volume: 0.40» або «Volume: 0.40 [MUTED]».
+      final text = '${result.stdout}';
+      final match = RegExp(r'^Volume: (\d+)[.,](\d+)').firstMatch(text);
+      if (result.exitCode != 0 || match == null) return null;
+      final level = double.parse('${match[1]}.${match[2]}') * 100;
+      return (
+        // Linux дозволяє гучність понад 100%, а наш протокол ні.
+        level: level.round().clamp(0, 100),
+        isMuted: text.contains('[MUTED]'),
+      );
+    } on ProcessException {
+      return null;
     }
   }
 }

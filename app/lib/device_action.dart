@@ -21,6 +21,12 @@ sealed class DeviceAction {
           if (command.code == code) return MediaAction(command);
         }
         return null;
+      // `int` відхиляє дробові числа й текст.
+      case {'type': 'volume', 'level': final int level}
+          when json.length == 2 && level >= 0 && level <= 100:
+        return VolumeAction(level);
+      case {'type': 'mute', 'muted': final bool isMuted} when json.length == 2:
+        return MuteAction(isMuted);
       default:
         return null;
     }
@@ -73,4 +79,25 @@ class MediaAction extends DeviceAction {
 
   @override
   Map<String, Object> toJson() => {'type': 'media', 'command': command.code};
+}
+
+class VolumeAction extends DeviceAction {
+  const VolumeAction(this.level);
+
+  /// Від 0 до 100.
+  final int level;
+
+  @override
+  Map<String, Object> toJson() => {'type': 'volume', 'level': level};
+}
+
+/// Каже «вимкнути» або «увімкнути», а не «перемкнути»: так результат
+/// не залежить від того, що було раніше.
+class MuteAction extends DeviceAction {
+  const MuteAction(this.isMuted);
+
+  final bool isMuted;
+
+  @override
+  Map<String, Object> toJson() => {'type': 'mute', 'muted': isMuted};
 }
