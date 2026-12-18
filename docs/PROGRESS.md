@@ -45,7 +45,16 @@
 
 ## Середовище в Ubuntu
 
-Перед командами: `export PATH=$HOME/.local/opt/node-v24.24.0-linux-x64/bin:$HOME/flutter/bin:$PATH`. Системні пакети: `clang cmake ninja-build libgtk-3-dev xdotool` (перед встановленням потрібен `sudo apt update`, інакше apt дає 404).
+Робоча копія з git лежить на спільному розділі NTFS: `/media/vlad/68D46DE1D46DB1CC/kimnata`. Обидві системи працюють з нею. Стара копія `~/kimnata` не має git і не використовується.
+
+Перед командами: `export PATH=$HOME/.local/opt/node-v24.24.0-linux-x64/bin:$HOME/flutter/bin:$PATH` (краще дописати в `~/.bashrc`). У системі є ще Node 22 з nvm, тому перевіряти `node -v`: має бути v24. Системні пакети: `clang cmake ninja-build libgtk-3-dev xdotool playerctl libsecret-1-dev` (перед встановленням потрібен `sudo apt update`, інакше apt дає 404).
+
+Після кожного переходу з Windows:
+
+1. `rm -rf node_modules && npm ci`: пакети, встановлені у Windows, у Linux не працюють, і навпаки (у Windows потім `npm.cmd ci`).
+2. `npm run db && npm run migrate`: база в Docker у кожної системи своя, тому в Linux таблиці створюються окремо.
+3. `cd app && flutter pub get`: оновлює шляхи пакетів Dart для цієї системи.
+4. `bash tools/check-ubuntu.sh`: показує, чого ще бракує.
 
 ## Середовище у Windows
 
