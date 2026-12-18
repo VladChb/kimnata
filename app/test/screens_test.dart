@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kimnata/account.dart';
 import 'package:kimnata/device_action.dart';
+import 'package:kimnata/device_pairing.dart';
 import 'package:kimnata/main.dart';
 import 'package:kimnata/system_controller.dart';
 import 'package:material_ui/material_ui.dart';
@@ -20,11 +21,19 @@ void main() {
   setUp(() => server = FakeServer());
 
   Future<void> open(WidgetTester tester, {SystemController? controller}) async {
-    final account = Account(api: server.api, store: FakeSecretStore());
+    final store = FakeSecretStore();
+    final account = Account(api: server.api, store: store);
+    final pairing = DevicePairing(api: server.api, store: store);
     await tester.pumpWidget(
-      KimnataApp(account: account, systemController: controller),
+      KimnataApp(
+        api: server.api,
+        account: account,
+        pairing: pairing,
+        systemController: controller,
+      ),
     );
     await account.load();
+    await pairing.load();
     await tester.pumpAndSettle();
   }
 
@@ -55,6 +64,90 @@ void main() {
     await tester.pumpAndSettle();
     expect(server.requests.first.url.path, '/auth/register');
     expect(find.text('Цей ПК'), findsOneWidget);
+  });
+
+  testWidgets('ПК показує код без входу, а скасування ховає його', (
+    tester,
+  ) async {
+    server.reply = (_) =>
+        FakeServer.json(201, {'code': 'K7MP4XRD', 'secret': 'pairing-secret'});
+    await open(tester, controller: _FakeController());
+    await tester.tap(find.text('Підключити цей ПК без входу'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Назва цього ПК'),
+      'Робочий ПК',
+    );
+    await tester.tap(find.text('Отримати код'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('K7MP-4XRD'), findsOneWidget);
+    expect(find.textContaining('pairing-secret'), findsNothing);
+    expect(server.requests.single.body, contains('Робочий ПК'));
+
+    await tester.tap(find.text('Скасувати'));
+    await tester.pump(const Duration(seconds: 4));
+    expect(find.text('Отримати код'), findsOneWidget);
+    // Після скасування програма більше не питає сервер.
+    expect(server.requests, hasLength(1));
+  });
+
+  testWidgets('власник бачить пристрій і лише тоді підтверджує', (
+    tester,
+  ) async {
+    await open(tester);
+    await fill(tester, 'me@example.com', 'my password');
+    await tester.tap(find.text('Увійти'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Додати пристрій'));
+    await tester.pumpAndSettle();
+
+    server.requests.clear();
+    final input = find.widgetWithText(TextField, 'Код із ПК');
+    await tester.enterText(input, 'K7MP');
+    await tester.tap(find.text('Далі'));
+    await tester.pump();
+    expect(find.text('Код має містити 8 символів'), findsOneWidget);
+    expect(server.requests, isEmpty);
+
+    server.reply = (_) =>
+        FakeServer.json(200, {'name': 'Laptop', 'platform': 'windows'});
+    await tester.enterText(input, 'k7mp-4xrd');
+    await tester.tap(find.text('Далі'));
+    await tester.pumpAndSettle();
+    expect(find.text('Laptop'), findsOneWidget);
+    expect(find.text('Windows'), findsOneWidget);
+    expect(server.requests.single.url.path, '/pairing/lookup');
+
+    await tester.tap(find.text('Підтвердити'));
+    await tester.pumpAndSettle();
+    expect(server.requests.last.url.path, '/pairing/confirm');
+    expect(
+      server.requests.last.headers['authorization'],
+      'Bearer secret-token',
+    );
+    expect(find.text('Пристрій «Laptop» додано'), findsOneWidget);
+  });
+
+  testWidgets('неправильний код пояснюється українською', (tester) async {
+    await open(tester);
+    await fill(tester, 'me@example.com', 'my password');
+    await tester.tap(find.text('Увійти'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Додати пристрій'));
+    await tester.pumpAndSettle();
+    server.reply = (_) => FakeServer.json(404, {'error': 'pairing_not_found'});
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Код із ПК'),
+      'K7MP4XRD',
+    );
+    await tester.tap(find.text('Далі'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Помилка: код неправильний або вже не діє'),
+      findsOneWidget,
+    );
+    expect(find.text('Підтвердити'), findsNothing);
   });
 
   testWidgets('неправильні дані не надсилаються', (tester) async {

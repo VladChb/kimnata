@@ -6,9 +6,12 @@ import '../error_text.dart';
 import '../server_url.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key, required this.account});
+  const LoginScreen({super.key, required this.account, this.onOpenThisPc});
 
   final Account account;
+
+  /// null, якщо ця платформа не виконує команди ПК.
+  final VoidCallback? onOpenThisPc;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -25,10 +28,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   /// Повертає підказку, якщо дані неправильні, або null.
   String? _findProblem(String? serverUrl, String email, String password) {
-    if (serverUrl == null) {
-      return 'Адреса має вигляд http://192.168.0.10:3000. '
-          'Для сервера в інтернеті потрібен https://';
-    }
+    if (serverUrl == null) return serverUrlHint;
     if (!email.contains('@')) return 'Введіть пошту';
     if (password.length < 8) {
       return 'Пароль має містити щонайменше 8 символів';
@@ -108,6 +108,13 @@ class _LoginScreenState extends State<LoginScreen> {
               onPressed: _isBusy ? null : () => _submit(isNew: true),
               child: const Text('Створити обліковий запис'),
             ),
+            if (widget.onOpenThisPc != null) ...[
+              const SizedBox(height: 16),
+              TextButton(
+                onPressed: _isBusy ? null : widget.onOpenThisPc,
+                child: const Text('Підключити цей ПК без входу'),
+              ),
+            ],
             if (_error != null)
               Padding(
                 padding: const EdgeInsets.only(top: 16),

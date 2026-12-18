@@ -4,9 +4,11 @@ import 'package:material_ui/material_ui.dart';
 
 import 'account.dart';
 import 'api_client.dart';
+import 'device_pairing.dart';
 import 'linux_system_controller.dart';
 import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
+import 'screens/this_pc_screen.dart';
 import 'secret_store.dart';
 import 'system_controller.dart';
 import 'windows_system_controller.dart';
@@ -21,16 +23,30 @@ SystemController? createSystemController() {
 void main() {
   // Потрібно, бо сховище використовуємо ще до показу першого екрана.
   WidgetsFlutterBinding.ensureInitialized();
-  final account = Account(api: ApiClient(), store: SystemSecretStore())..load();
+  final api = ApiClient();
+  final store = SystemSecretStore();
   runApp(
-    KimnataApp(account: account, systemController: createSystemController()),
+    KimnataApp(
+      api: api,
+      account: Account(api: api, store: store)..load(),
+      pairing: DevicePairing(api: api, store: store)..load(),
+      systemController: createSystemController(),
+    ),
   );
 }
 
 class KimnataApp extends StatelessWidget {
-  const KimnataApp({super.key, required this.account, this.systemController});
+  const KimnataApp({
+    super.key,
+    required this.api,
+    required this.account,
+    required this.pairing,
+    this.systemController,
+  });
 
+  final ApiClient api;
   final Account account;
+  final DevicePairing pairing;
   final SystemController? systemController;
 
   @override
@@ -52,24 +68,75 @@ class KimnataApp extends StatelessWidget {
           style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
         ),
       ),
-      // Екран залежить від того, чи увійшов власник.
-      home: ListenableBuilder(
-        listenable: account,
-        builder: (context, _) {
-          final session = account.session;
-          if (account.isLoading) {
-            return const Scaffold(
-              body: Center(child: CircularProgressIndicator()),
-            );
-          }
-          if (session == null) return LoginScreen(account: account);
-          return HomeScreen(
-            session: session,
-            onLogout: account.logout,
-            systemController: systemController,
-          );
-        },
+      home: StartScreen(
+        api: api,
+        account: account,
+        pairing: pairing,
+        systemController: systemController,
       ),
+    );
+  }
+}
+
+/// Вибирає перший екран: «Цей ПК», вхід або головний.
+class StartScreen extends StatefulWidget {
+  const StartScreen({
+    super.key,
+    required this.api,
+    required this.account,
+    required this.pairing,
+    this.systemController,
+  });
+
+  final ApiClient api;
+  final Account account;
+  final DevicePairing pairing;
+  final SystemController? systemController;
+
+  @override
+  State<StartScreen> createState() => _StartScreenState();
+}
+
+class _StartScreenState extends State<StartScreen> {
+  /// null, доки не завершилося завантаження збережених даних.
+  bool? _showThisPc;
+
+  @override
+  Widget build(BuildContext context) {
+    final StartScreen(:account, :pairing, :systemController) = widget;
+    return ListenableBuilder(
+      listenable: Listenable.merge([account, pairing]),
+      builder: (context, _) {
+        if (account.isLoading || pairing.isLoading) {
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
+        // Підключений ПК після запуску одразу чекає на команди.
+        // ??= присвоює значення лише один раз, як у C#.
+        final showThisPc = _showThisPc ??= pairing.device != null;
+        if (systemController != null && showThisPc) {
+          return ThisPcScreen(
+            pairing: pairing,
+            systemController: systemController,
+            lastServerUrl: account.lastServerUrl,
+            onClose: () => setState(() => _showThisPc = false),
+          );
+        }
+        final onOpenThisPc = systemController == null
+            ? null
+            : () => setState(() => _showThisPc = true);
+        final session = account.session;
+        if (session == null) {
+          return LoginScreen(account: account, onOpenThisPc: onOpenThisPc);
+        }
+        return HomeScreen(
+          api: widget.api,
+          session: session,
+          onLogout: account.logout,
+          onOpenThisPc: onOpenThisPc,
+        );
+      },
     );
   }
 }

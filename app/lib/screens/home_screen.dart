@@ -1,23 +1,26 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../account.dart';
+import '../api_client.dart';
 import '../device_action.dart';
 import '../room_connection.dart';
-import '../system_controller.dart';
+import 'add_device_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
+    required this.api,
     required this.session,
     required this.onLogout,
-    this.systemController,
+    this.onOpenThisPc,
   });
 
+  final ApiClient api;
   final Session session;
   final VoidCallback onLogout;
 
   /// null, якщо ця платформа не виконує команди ПК.
-  final SystemController? systemController;
+  final VoidCallback? onOpenThisPc;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -28,17 +31,26 @@ class _HomeScreenState extends State<HomeScreen> {
   RoomConnection? _connection;
   String? _error;
 
-  void _connect(DeviceRole role) {
+  void _connect() {
     final connection = RoomConnection(
       serverUrl: widget.session.serverUrl,
-      role: role,
-      name: role == DeviceRole.pc ? "Мій комп'ютер" : 'Пульт',
-      systemController: widget.systemController,
+      role: DeviceRole.controller,
+      name: 'Пульт',
     )..connect();
     setState(() {
       _error = null;
       _connection = connection;
     });
+  }
+
+  void _addDevice() {
+    // Відкриває екран поверх цього, стрілка «назад» з'являється сама.
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            AddDeviceScreen(api: widget.api, session: widget.session),
+      ),
+    );
   }
 
   void _disconnect() {
@@ -87,8 +99,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   spacing: 16,
                   children: [
                     Text(connection.message, textAlign: TextAlign.center),
-                    if (connection.role == DeviceRole.controller)
-                      ..._buildRemote(connection),
+                    ..._buildRemote(connection),
                     OutlinedButton(
                       onPressed: _disconnect,
                       child: const Text('Відключитися'),
@@ -110,14 +121,13 @@ class _HomeScreenState extends State<HomeScreen> {
   List<Widget> _buildStart() => [
     Text(widget.session.email, textAlign: TextAlign.center),
     const SizedBox(height: 24),
-    FilledButton(
-      onPressed: () => _connect(DeviceRole.controller),
-      child: const Text('Пульт'),
-    ),
-    if (widget.systemController != null) ...[
+    FilledButton(onPressed: _connect, child: const Text('Пульт')),
+    const SizedBox(height: 16),
+    OutlinedButton(onPressed: _addDevice, child: const Text('Додати пристрій')),
+    if (widget.onOpenThisPc != null) ...[
       const SizedBox(height: 16),
-      FilledButton(
-        onPressed: () => _connect(DeviceRole.pc),
+      OutlinedButton(
+        onPressed: widget.onOpenThisPc,
         child: const Text('Цей ПК'),
       ),
     ],

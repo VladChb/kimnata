@@ -15,6 +15,13 @@ class ApiException implements Exception {
 /// Результат входу або реєстрації.
 typedef LoginResult = ({String token, String email});
 
+/// Код бачить власник, а secret знає лише пристрій, який підключається.
+typedef StartedPairing = ({String code, String secret});
+
+typedef FoundDevice = ({String name, String platform});
+
+typedef ClaimedDevice = ({String id, String key});
+
 /// HTTP-запити до сервера. Опис: docs/PROTOCOL.md.
 class ApiClient {
   ApiClient([http.Client? client]) : _client = client ?? http.Client();
@@ -33,6 +40,59 @@ class ApiClient {
 
   Future<void> logout(String url, String token) =>
       _send('POST', '$url/auth/logout', token: token);
+
+  Future<StartedPairing> startPairing(
+    String url,
+    String name,
+    String platform,
+  ) async {
+    final reply = await _send(
+      'POST',
+      '$url/pairing/start',
+      body: {'name': name, 'platform': platform},
+    );
+    return switch (reply) {
+      {'code': final String code, 'secret': final String secret}
+          when code.length == 8 =>
+        (code: code, secret: secret),
+      _ => throw const ApiException('internal_error'),
+    };
+  }
+
+  /// Показує власнику, який пристрій чекає з цим кодом.
+  Future<FoundDevice> lookupDevice(String url, String token, String code) =>
+      _sendCode('$url/pairing/lookup', token, code);
+
+  Future<FoundDevice> confirmDevice(String url, String token, String code) =>
+      _sendCode('$url/pairing/confirm', token, code);
+
+  /// Повертає null, доки власник не підтвердив код.
+  Future<ClaimedDevice?> claimDevice(String url, String secret) async {
+    final reply = await _send(
+      'POST',
+      '$url/pairing/claim',
+      body: {'secret': secret},
+    );
+    return switch (reply) {
+      {'status': 'pending'} => null,
+      {'deviceId': final String id, 'deviceKey': final String key} => (
+        id: id,
+        key: key,
+      ),
+      _ => throw const ApiException('internal_error'),
+    };
+  }
+
+  Future<FoundDevice> _sendCode(String url, String token, String code) async {
+    final reply = await _send('POST', url, token: token, body: {'code': code});
+    return switch (reply) {
+      {'name': final String name, 'platform': final String platform} => (
+        name: name,
+        platform: platform,
+      ),
+      _ => throw const ApiException('internal_error'),
+    };
+  }
 
   Future<LoginResult> _enter(String url, String email, String password) async {
     final reply = await _send(
