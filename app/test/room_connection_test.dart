@@ -30,7 +30,11 @@ Future<Process> startServer() async {
   final server = await Process.start(
     'node',
     ['../server/src/main.ts'],
-    environment: {'PORT': '$port'},
+    environment: {
+      'PORT': '$port',
+      // Пульт не потребує бази, тому адреса може бути недійсною.
+      'DATABASE_URL': 'postgres://unused@127.0.0.1:1/unused',
+    },
   );
   unawaited(server.stderr.drain<void>());
   final ready = Completer<void>();

@@ -3,7 +3,10 @@
   "version": "0.0.1",
   "private": true,
   "type": "module",
-  "exports": "./src/protocol.ts",
+  "exports": {
+    ".": "./src/protocol.ts",
+    "./auth": "./src/auth.ts"
+  },
   "dependencies": {
     "zod": "^4.6.7"
   }

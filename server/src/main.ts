@@ -1,8 +1,10 @@
 import { networkInterfaces } from "node:os";
 import { buildApp } from "./app.ts";
+import { createPool } from "./db.ts";
 
 const port = Number(process.env["PORT"] ?? 3000);
-const app = buildApp();
+const db = createPool(process.env["DATABASE_URL"]);
+const app = buildApp({ db });
 
 // 0.0.0.0 означає «слухати всі мережі», інакше телефон не підключиться.
 await app.listen({ port, host: "0.0.0.0" });
@@ -13,3 +15,8 @@ for (const [name, addresses] of Object.entries(networkInterfaces())) {
     if (item.family === "IPv4") console.log(`  http://${item.address}:${port}  (${name})`);
   }
 }
+
+// Пульт прототипу працює й без бази, тому лише попереджаємо.
+db.query("SELECT 1").catch((error: Error) => {
+  console.warn(`База недоступна, вхід не працюватиме: ${error.message}. Запустіть: npm run db`);
+});

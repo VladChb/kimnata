@@ -5,8 +5,11 @@ import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, test } from "node:test";
 import { io, type Socket } from "socket.io-client";
 import { buildApp } from "../src/app.ts";
+import { createPool } from "../src/db.ts";
 
 const TIMEOUT_MS = 200;
+// Пульт не звертається до бази, тому з'єднання тут ніколи не відкривається.
+const db = createPool("postgres://unused@127.0.0.1:1/unused");
 const next = { type: "slides", direction: "next" };
 
 let app: ReturnType<typeof buildApp>;
@@ -15,7 +18,7 @@ let clients: Socket[];
 
 beforeEach(async () => {
   clients = [];
-  app = buildApp(TIMEOUT_MS);
+  app = buildApp({ db, commandTimeoutMs: TIMEOUT_MS });
   await app.listen({ port: 0, host: "127.0.0.1" });
   url = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`;
 });
