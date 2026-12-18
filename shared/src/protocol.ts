@@ -91,7 +91,12 @@ export type ErrorCode =
   | "forbidden"
   | "device_offline"
   | "duplicate_command"
-  | "unknown_command";
+  | "unknown_command"
+  | "template_not_found"
+  | "template_empty"
+  | "template_running"
+  | "template_not_running"
+  | "internal_error";
 
 export type Reply =
   | { ok: true }

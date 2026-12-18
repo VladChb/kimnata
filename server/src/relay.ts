@@ -1,8 +1,11 @@
+import { randomUUID } from "node:crypto";
+import { EventEmitter } from "node:events";
 import {
   executeSchema,
   itemsSchema,
   resultSchema,
   soundSchema,
+  type Action,
   type CommandResult,
   type ConnectError,
   type ErrorCode,
@@ -30,7 +33,8 @@ export type RelayServer = Server<DefaultEventsMap, DefaultEventsMap, DefaultEven
 type RelaySocket = Socket<DefaultEventsMap, DefaultEventsMap, DefaultEventsMap, SocketData>;
 
 interface PendingCommand {
-  controllerId: string;
+  // Кому віддати результат: пульту або шаблону.
+  onResult: (result: CommandResult) => void;
   pcSocketId: string;
   timer: NodeJS.Timeout;
 }
@@ -40,11 +44,13 @@ function fail(error: ErrorCode): Reply {
 }
 
 // Назви груп з'єднань у Socket.IO.
-const controllersOf = (userId: string) => `controllers:${userId}`;
+export const controllersOf = (userId: string) => `controllers:${userId}`;
 const tokenRoom = (tokenHash: string) => `token:${tokenHash}`;
 
 // За serverTime ПК визначає, чи не прострочена команда. Його годинник може помилятися.
 const deviceInfo = (name: string) => ({ name, serverTime: Date.now() });
+
+export type Relay = ReturnType<typeof registerRelay>;
 
 // Передає команди від пульта до ПК того самого власника, а результати назад.
 export function registerRelay(
@@ -57,6 +63,8 @@ export function registerRelay(
   const pcs = new Map<string, RelaySocket>();
   // Ключ: commandId.
   const pending = new Map<string, PendingCommand>();
+  // Повідомляє, що ПК підключився. Назва події — його deviceId.
+  const connected = new EventEmitter();
 
   // Запити до бази йдуть по черзі, щоб старіший список не прийшов після новішого.
   let queue = Promise.resolve();
@@ -83,7 +91,33 @@ export function registerRelay(
   function finish(command: PendingCommand, result: CommandResult): void {
     clearTimeout(command.timer);
     pending.delete(result.commandId);
-    io.to(command.controllerId).emit("command:result", result);
+    command.onResult(result);
+  }
+
+  // Для чужого ПК відповідь така сама, як для вимкненого,
+  // щоб не підказувати, що він існує.
+  function findPc(userId: string, deviceId: string): RelaySocket | undefined {
+    const pc = pcs.get(deviceId);
+    return pc?.data.client.userId === userId ? pc : undefined;
+  }
+
+  function sendCommand(
+    pc: RelaySocket,
+    commandId: string,
+    action: Action,
+    onResult: PendingCommand["onResult"],
+  ): void {
+    const entry: PendingCommand = {
+      onResult,
+      pcSocketId: pc.id,
+      timer: setTimeout(() => {
+        finish(entry, { commandId, ok: false, error: "timeout" });
+      }, commandTimeoutMs),
+    };
+    pending.set(commandId, entry);
+    // Після цього часу пульт уже бачить timeout, тому виконувати команду не можна.
+    const expiresAt = Date.now() + commandTimeoutMs;
+    pc.emit("command:execute", { commandId, action, expiresAt });
   }
 
   // Виконується до події connection: без токена чи ключа далі не пройти.
@@ -124,6 +158,7 @@ export function registerRelay(
       // Назву могли змінити, поки ПК був вимкнений.
       socket.emit("device:info", deviceInfo(client.name));
       sendStatus(client.userId, client.deviceId);
+      connected.emit(client.deviceId);
     }
 
     handle("command:execute", (data) => {
@@ -132,23 +167,11 @@ export function registerRelay(
       if (!command.success) return fail("invalid_data");
 
       const { commandId, deviceId, action } = command.data;
-      const pc = pcs.get(deviceId);
-      // Для чужого ПК відповідь така сама, як для вимкненого,
-      // щоб не підказувати, що він існує.
-      if (pc?.data.client.userId !== client.userId) return fail("device_offline");
+      const pc = findPc(client.userId, deviceId);
+      if (!pc) return fail("device_offline");
       if (pending.has(commandId)) return fail("duplicate_command");
 
-      const entry: PendingCommand = {
-        controllerId: socket.id,
-        pcSocketId: pc.id,
-        timer: setTimeout(() => {
-          finish(entry, { commandId, ok: false, error: "timeout" });
-        }, commandTimeoutMs),
-      };
-      pending.set(commandId, entry);
-      // Після цього часу пульт уже бачить timeout, тому виконувати команду не можна.
-      const expiresAt = Date.now() + commandTimeoutMs;
-      pc.emit("command:execute", { commandId, action, expiresAt });
+      sendCommand(pc, commandId, action, (result) => socket.emit("command:result", result));
       return { ok: true };
     });
 
@@ -198,6 +221,31 @@ export function registerRelay(
   return {
     // Чекає, доки запишуться останні зміни. Потрібно перед зупинкою сервера.
     flush: () => queue,
+
+    isOnline: (userId: string, deviceId: string) => findPc(userId, deviceId) !== undefined,
+
+    // Надсилає команду від імені сервера й чекає на результат.
+    execute(userId: string, deviceId: string, action: Action): Promise<CommandResult> {
+      const commandId = randomUUID();
+      const pc = findPc(userId, deviceId);
+      if (!pc) return Promise.resolve({ commandId, ok: false, error: "device_offline" });
+      return new Promise((resolve) => sendCommand(pc, commandId, action, resolve));
+    },
+
+    // Завершується, коли ПК підключився, минув час або очікування зупинили.
+    waitForPc(deviceId: string, timeoutMs: number, signal: AbortSignal): Promise<void> {
+      return new Promise((resolve) => {
+        const done = () => {
+          clearTimeout(timer);
+          connected.off(deviceId, done);
+          signal.removeEventListener("abort", done);
+          resolve();
+        };
+        const timer = setTimeout(done, timeoutMs);
+        connected.on(deviceId, done);
+        signal.addEventListener("abort", done);
+      });
+    },
 
     deviceRenamed(userId: string, deviceId: string, name: string): void {
       pcs.get(deviceId)?.emit("device:info", deviceInfo(name));

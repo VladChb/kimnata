@@ -3,12 +3,14 @@ import {
   templateSchema,
   type Template,
   type TemplateInput,
+  type TemplateRun,
 } from "@kimnata/shared/templates";
 import type { FastifyInstance } from "fastify";
 import type pg from "pg";
 import { findUser } from "./auth.ts";
 import { withTransaction } from "./db.ts";
 import { fail } from "./http.ts";
+import { listRuns } from "./template-runs.ts";
 
 // 50 дій із довгими адресами сайтів не вміщаються в загальну межу 10 КБ.
 const bodyLimit = 200_000;
@@ -65,7 +67,13 @@ async function insertActions(db: pg.PoolClient, templateId: string, input: Templ
   }
 }
 
-export function registerTemplates(app: FastifyInstance, db: pg.Pool): void {
+// Частина TemplateRunner, потрібна цим запитам.
+interface Runs {
+  findActive(templateId: string): TemplateRun | undefined;
+  templateRemoved(templateId: string): void;
+}
+
+export function registerTemplates(app: FastifyInstance, db: pg.Pool, runs: Runs): void {
   app.get("/templates", async (request, reply) => {
     const user = await findUser(db, request);
     if (!user) return fail(reply, 401, "unauthorized");
@@ -126,7 +134,27 @@ export function registerTemplates(app: FastifyInstance, db: pg.Pool): void {
       user.id,
     ]);
     if (result.rowCount === 0) return fail(reply, 404, "template_not_found");
+    runs.templateRemoved(params.data.id);
     return reply.code(204).send();
+  });
+
+  app.get("/templates/:id/runs", async (request, reply) => {
+    const user = await findUser(db, request);
+    if (!user) return fail(reply, 401, "unauthorized");
+    const params = templateParamsSchema.safeParse(request.params);
+    if (!params.success) return fail(reply, 400, "invalid_data");
+    const [template] = await listTemplates(db, user.id, params.data.id);
+    if (!template) return fail(reply, 404, "template_not_found");
+
+    const saved = await listRuns(db, template.id);
+    const active = runs.findActive(template.id);
+    return {
+      runs: saved.map((run): TemplateRun => {
+        if (run.state !== "running") return run;
+        // Запис «триває», якого немає в пам'яті, лишився після аварійної зупинки сервера.
+        return active?.id === run.id ? active : { ...run, state: "interrupted" };
+      }),
+    };
   });
 
   app.post("/templates/:id/copy", async (request, reply) => {

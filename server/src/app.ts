@@ -8,11 +8,13 @@ import { listDevices, markDeviceSeen, registerDevices } from "./devices.ts";
 import { handleErrors } from "./http.ts";
 import { registerPairing } from "./pairing.ts";
 import { registerRelay, type RelayServer } from "./relay.ts";
+import { registerTemplateRunner } from "./template-runner.ts";
 import { registerTemplates } from "./templates.ts";
 
 interface AppOptions {
   db: pg.Pool;
   commandTimeoutMs?: number;
+  deviceWaitMs?: number;
   attemptsPerMinute?: number;
   pingIntervalMs?: number;
   pingTimeoutMs?: number;
@@ -21,6 +23,8 @@ interface AppOptions {
 export function buildApp({
   db,
   commandTimeoutMs = 5000,
+  // Скільки шаблон чекає на офлайн-пристрій.
+  deviceWaitMs = 120_000,
   attemptsPerMinute = 10,
   // Разом це найдовший час, за який сервер помітить зникнення мережі: 15 секунд.
   pingIntervalMs = 10_000,
@@ -47,6 +51,7 @@ export function buildApp({
     },
     commandTimeoutMs,
   );
+  const runner = registerTemplateRunner(io, db, relay, deviceWaitMs);
 
   app.get("/health", () => ({ status: "ok" }));
   void app.register(async (scope) => {
@@ -55,12 +60,14 @@ export function buildApp({
     await registerAuth(scope, db, attemptsPerMinute, relay.disconnectToken);
     registerPairing(scope, db, attemptsPerMinute);
     registerDevices(scope, db, relay);
-    registerTemplates(scope, db);
+    registerTemplates(scope, db, runner);
   });
 
   // Закриваємо з'єднання Socket.IO до зупинки HTTP-сервера.
   app.addHook("preClose", async () => {
+    runner.interruptAll();
     await io.close();
+    await runner.flush();
     await relay.flush();
   });
 
