@@ -5,6 +5,7 @@ import 'package:socket_io_client/socket_io_client.dart' as io;
 import 'package:uuid/uuid.dart';
 
 import 'device_action.dart';
+import 'error_text.dart';
 import 'system_controller.dart';
 
 enum DeviceRole { controller, pc }
@@ -64,7 +65,7 @@ class RoomConnection extends ChangeNotifier {
       'deviceId': deviceId,
       'action': action.toJson(),
     });
-    if (error != null) _update('Помилка: ${_errorText(error)}');
+    if (error != null) _update('Помилка: ${errorText(error)}');
   }
 
   Future<void> _sayHello() async {
@@ -73,7 +74,7 @@ class RoomConnection extends ChangeNotifier {
       'role': role.name,
       'name': name,
     });
-    if (error != null) return _setOffline('Помилка: ${_errorText(error)}');
+    if (error != null) return _setOffline('Помилка: ${errorText(error)}');
     isOnline = true;
     _update('Підключено');
   }
@@ -124,7 +125,7 @@ class RoomConnection extends ChangeNotifier {
         'error': ?error,
       });
       _update(
-        error == null ? 'Команду виконано' : 'Помилка: ${_errorText(error)}',
+        error == null ? 'Команду виконано' : 'Помилка: ${errorText(error)}',
       );
     }
   }
@@ -153,21 +154,9 @@ class RoomConnection extends ChangeNotifier {
       case {'ok': true}:
         _update('ПК виконав команду');
       case {'ok': false, 'error': final String error}:
-        _update('Помилка: ${_errorText(error)}');
+        _update('Помилка: ${errorText(error)}');
     }
   }
-
-  String _errorText(String code) => switch (code) {
-    'timeout' => 'немає відповіді',
-    'device_offline' => 'ПК не підключений',
-    'invalid_data' || 'invalid_action' => 'недозволена дія',
-    'open_url_failed' => 'не вдалося відкрити сайт',
-    'key_press_failed' => 'не вдалося натиснути клавішу',
-    'xdotool_missing' => 'на ПК не встановлено xdotool',
-    'wayland_unsupported' =>
-      'у сеансі Wayland слайди не гортаються, увійдіть у сеанс X11',
-    _ => code,
-  };
 
   void _setOffline(String text) {
     isOnline = false;

@@ -1,11 +1,20 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'device_action.dart';
-import 'room_connection.dart';
-import 'system_controller.dart';
+import '../account.dart';
+import '../device_action.dart';
+import '../room_connection.dart';
+import '../system_controller.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, required this.systemController});
+  const HomeScreen({
+    super.key,
+    required this.session,
+    required this.onLogout,
+    this.systemController,
+  });
+
+  final Session session;
+  final VoidCallback onLogout;
 
   /// null, якщо ця платформа не виконує команди ПК.
   final SystemController? systemController;
@@ -15,19 +24,13 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  final _address = TextEditingController(text: 'http://192.168.0.229:3000');
   final _site = TextEditingController(text: 'https://example.com');
   RoomConnection? _connection;
   String? _error;
 
   void _connect(DeviceRole role) {
-    final url = Uri.tryParse(_address.text.trim());
-    if (url == null || url.scheme != 'http' || url.host.isEmpty) {
-      setState(() => _error = 'Адреса має вигляд http://192.168.0.10:3000');
-      return;
-    }
     final connection = RoomConnection(
-      serverUrl: url.toString(),
+      serverUrl: widget.session.serverUrl,
       role: role,
       name: role == DeviceRole.pc ? "Мій комп'ютер" : 'Пульт',
       systemController: widget.systemController,
@@ -55,7 +58,6 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _connection?.dispose();
-    _address.dispose();
     _site.dispose();
     super.dispose();
   }
@@ -64,7 +66,12 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final connection = _connection;
     return Scaffold(
-      appBar: AppBar(title: const Text('Кімната')),
+      appBar: AppBar(
+        title: const Text('Кімната'),
+        actions: [
+          TextButton(onPressed: widget.onLogout, child: const Text('Вийти')),
+        ],
+      ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(24),
@@ -101,11 +108,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   List<Widget> _buildStart() => [
-    TextField(
-      controller: _address,
-      keyboardType: TextInputType.url,
-      decoration: const InputDecoration(labelText: 'Адреса сервера'),
-    ),
+    Text(widget.session.email, textAlign: TextAlign.center),
     const SizedBox(height: 24),
     FilledButton(
       onPressed: () => _connect(DeviceRole.controller),

@@ -2,8 +2,12 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
-import 'home_screen.dart';
+import 'account.dart';
+import 'api_client.dart';
 import 'linux_system_controller.dart';
+import 'screens/home_screen.dart';
+import 'screens/login_screen.dart';
+import 'secret_store.dart';
 import 'system_controller.dart';
 import 'windows_system_controller.dart';
 
@@ -15,11 +19,19 @@ SystemController? createSystemController() {
 }
 
 void main() {
-  runApp(const KimnataApp());
+  // Потрібно, бо сховище використовуємо ще до показу першого екрана.
+  WidgetsFlutterBinding.ensureInitialized();
+  final account = Account(api: ApiClient(), store: SystemSecretStore())..load();
+  runApp(
+    KimnataApp(account: account, systemController: createSystemController()),
+  );
 }
 
 class KimnataApp extends StatelessWidget {
-  const KimnataApp({super.key});
+  const KimnataApp({super.key, required this.account, this.systemController});
+
+  final Account account;
+  final SystemController? systemController;
 
   @override
   Widget build(BuildContext context) {
@@ -36,8 +48,28 @@ class KimnataApp extends StatelessWidget {
         filledButtonTheme: FilledButtonThemeData(
           style: FilledButton.styleFrom(minimumSize: const Size(0, 56)),
         ),
+        outlinedButtonTheme: OutlinedButtonThemeData(
+          style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+        ),
       ),
-      home: HomeScreen(systemController: createSystemController()),
+      // Екран залежить від того, чи увійшов власник.
+      home: ListenableBuilder(
+        listenable: account,
+        builder: (context, _) {
+          final session = account.session;
+          if (account.isLoading) {
+            return const Scaffold(
+              body: Center(child: CircularProgressIndicator()),
+            );
+          }
+          if (session == null) return LoginScreen(account: account);
+          return HomeScreen(
+            session: session,
+            onLogout: account.logout,
+            systemController: systemController,
+          );
+        },
+      ),
     );
   }
 }

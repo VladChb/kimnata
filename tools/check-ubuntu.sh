@@ -49,6 +49,13 @@ else
   missing=$((missing + 1))
 fi
 
+if pkg-config --exists libsecret-1 2>/dev/null; then
+  echo "[є]    libsecret для збереження входу"
+else
+  echo "[НЕМА] libsecret: sudo apt install libsecret-1-dev"
+  missing=$((missing + 1))
+fi
+
 echo
 if [ "$missing" -eq 0 ]; then
   echo "Усе готово."

@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Без резервної копії: ключ шифрування не переноситься на інший телефон. -->
     <application
+        android:allowBackup="false"
         android:label="Кімната"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
