@@ -25,7 +25,7 @@ describe("вхід", { skip }, () => {
   let email: string;
 
   beforeEach(() => {
-    app = buildApp({ db, authAttemptsPerMinute: 5 });
+    app = buildApp({ db, attemptsPerMinute: 5 });
     email = `auth-test-${randomUUID()}@example.com`;
   });
   afterEach(async () => {

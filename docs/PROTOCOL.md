@@ -76,3 +76,32 @@
 | `email_taken` | 409 | Пошту вже зареєстровано |
 | `too_many_attempts` | 429 | Понад 10 спроб за хвилину з однієї адреси |
 | `internal_error` | 500 | Помилка сервера, подробиці лише в його журналі |
+
+# Підключення пристрою (етап 1)
+
+Схеми в коді: `shared/src/pairing.ts`.
+
+1. Новий пристрій надсилає `POST /pairing/start` і показує отриманий `code`.
+2. Власник вводить код, `POST /pairing/lookup` показує назву й платформу пристрою.
+3. Власник підтверджує: `POST /pairing/confirm`.
+4. Пристрій кожні кілька секунд надсилає `POST /pairing/claim` і після підтвердження отримує ключ.
+
+| Запит | Хто | Дані | Успішна відповідь |
+|---|---|---|---|
+| `POST /pairing/start` | пристрій | `{ name, platform }` | `201 { code, secret, expiresAt }` |
+| `POST /pairing/lookup` | власник | `{ code }` | `200 { name, platform }` |
+| `POST /pairing/confirm` | власник | `{ code }` | `200 { name, platform }` |
+| `POST /pairing/claim` | пристрій | `{ secret }` | `202 { status: "pending" }` або `200 { status: "approved", deviceId, deviceKey }` |
+| `GET /devices` | власник | немає | `200 { devices: [{ id, name, platform, lastSeenAt }] }` |
+
+Запити власника потребують заголовка `Authorization: Bearer <token>`.
+
+- `platform`: `windows`, `linux`, `android` або `web`.
+- `code` має 8 символів без схожих `0 O 1 I L`. Пробіли, дефіси й малі літери дозволені.
+- `secret` знає лише пристрій, який почав підключення. Показувати його не можна.
+- Код діє 5 хвилин. Підтвердити його й отримати ключ можна лише один раз.
+- `deviceKey` сервер надсилає один раз і зберігає тільки хеш.
+
+Додаткова помилка: `pairing_not_found` (404). Код або `secret` невідомий, прострочений чи вже використаний, без уточнення.
+
+Обмеження: 10 запитів за хвилину з однієї адреси, для `claim` 60, для `GET /devices` немає.

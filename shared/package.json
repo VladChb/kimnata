@@ -5,7 +5,9 @@
   "type": "module",
   "exports": {
     ".": "./src/protocol.ts",
-    "./auth": "./src/auth.ts"
+    "./auth": "./src/auth.ts",
+    "./errors": "./src/errors.ts",
+    "./pairing": "./src/pairing.ts"
   },
   "dependencies": {
     "zod": "^4.6.7"
