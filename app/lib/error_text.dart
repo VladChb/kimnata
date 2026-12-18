@@ -13,6 +13,7 @@ String errorText(String code) => switch (code) {
   'device_not_found' => 'цей пристрій уже видалено',
   // Пульт
   'timeout' => 'немає відповіді',
+  'expired' => 'команда запізнилася, спробуйте ще раз',
   'device_offline' => 'ПК не підключений',
   'invalid_data' || 'invalid_action' => 'неправильні дані',
   'open_url_failed' => 'не вдалося відкрити сайт',

@@ -36,6 +36,9 @@ function fail(error: ErrorCode): Reply {
 const controllersOf = (userId: string) => `controllers:${userId}`;
 const tokenRoom = (tokenHash: string) => `token:${tokenHash}`;
 
+// За serverTime ПК визначає, чи не прострочена команда. Його годинник може помилятися.
+const deviceInfo = (name: string) => ({ name, serverTime: Date.now() });
+
 // Передає команди від пульта до ПК того самого власника, а результати назад.
 export function registerRelay(
   io: RelayServer,
@@ -110,7 +113,7 @@ export function registerRelay(
       pcs.set(client.deviceId, socket);
       previous?.disconnect();
       // Назву могли змінити, поки ПК був вимкнений.
-      socket.emit("device:info", { name: client.name });
+      socket.emit("device:info", deviceInfo(client.name));
       sendStatus(client.userId, client.deviceId);
     }
 
@@ -134,7 +137,9 @@ export function registerRelay(
         }, commandTimeoutMs),
       };
       pending.set(commandId, entry);
-      pc.emit("command:execute", { commandId, action });
+      // Після цього часу пульт уже бачить timeout, тому виконувати команду не можна.
+      const expiresAt = Date.now() + commandTimeoutMs;
+      pc.emit("command:execute", { commandId, action, expiresAt });
       return { ok: true };
     });
 
@@ -168,7 +173,7 @@ export function registerRelay(
     flush: () => queue,
 
     deviceRenamed(userId: string, deviceId: string, name: string): void {
-      pcs.get(deviceId)?.emit("device:info", { name });
+      pcs.get(deviceId)?.emit("device:info", deviceInfo(name));
       sendStatus(userId);
     },
 

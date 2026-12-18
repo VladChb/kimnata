@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
 import 'package:uuid/uuid.dart';
 
+import 'command_guard.dart';
 import 'device_action.dart';
 import 'error_text.dart';
 import 'system_controller.dart';
@@ -60,6 +61,9 @@ class RoomConnection extends ChangeNotifier {
   late final io.Socket _socket;
   Timer? _retryTimer;
   bool _isRemoved = false;
+
+  /// Не створюємо заново після розриву, щоб пам'ятати виконані команди.
+  final _guard = CommandGuard();
   bool _disposed = false;
 
   void connect() {
@@ -84,7 +88,13 @@ class RoomConnection extends ChangeNotifier {
     _socket.onConnectError(_onConnectError);
     _socket.on('device:status', _onStatus);
     _socket.on('device:info', (Object? data) {
-      if (data case {'name': final String name}) onNameChanged?.call(name);
+      if (data case {
+        'name': final String name,
+        'serverTime': final int serverTime,
+      }) {
+        _guard.syncTime(serverTime);
+        onNameChanged?.call(name);
+      }
     });
     _socket.on('device:removed', (_) => _isRemoved = true);
     _socket.on('command:execute', _onExecute);
@@ -171,8 +181,13 @@ class RoomConnection extends ChangeNotifier {
     if (data case {
       'commandId': final String commandId,
       'action': final Object? json,
+      'expiresAt': final int expiresAt,
     }) {
-      final error = await _execute(controller, DeviceAction.tryParse(json));
+      final error = await _guard.run(
+        commandId,
+        expiresAt,
+        () => _execute(controller, DeviceAction.tryParse(json)),
+      );
       if (_disposed) return;
       _socket.emit('command:result', {
         'commandId': commandId,

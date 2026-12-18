@@ -181,7 +181,7 @@ describe("доступ до Socket.IO", { skip }, () => {
     const token = await addOwner();
     const { deviceId, deviceKey } = await addPc(token, "Laptop");
     const pc = connect({ deviceKey });
-    assert.deepEqual(await receive(pc, "device:info"), { name: "Laptop" });
+    assert.equal((await receive(pc, "device:info")).name, "Laptop");
     const controller = connect({ token });
     await receive(controller, "device:status");
 
@@ -189,7 +189,7 @@ describe("доступ до Socket.IO", { skip }, () => {
     const status = receive(controller, "device:status");
     const reply = await change("PATCH", deviceId, token, { name: "  Домашній ПК " });
     assert.deepEqual(reply.json(), { id: deviceId, name: "Домашній ПК" });
-    assert.deepEqual(await info, { name: "Домашній ПК" });
+    assert.equal((await info).name, "Домашній ПК");
     const { devices } = await status;
     assert.equal(devices[0].name, "Домашній ПК");
     assert.equal(devices[0].online, true);
@@ -226,7 +226,7 @@ describe("доступ до Socket.IO", { skip }, () => {
     }
     assert.equal((await change("DELETE", deviceId, "wrong")).statusCode, 401);
     // Ключ діє, а назва не змінилася.
-    assert.deepEqual(await receive(connect({ deviceKey }), "device:info"), { name: "Laptop" });
+    assert.equal((await receive(connect({ deviceKey }), "device:info")).name, "Laptop");
   });
 
   test("неправильна назва або номер пристрою відхиляються", async () => {

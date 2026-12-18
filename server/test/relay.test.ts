@@ -67,7 +67,10 @@ test("команда доходить до ПК, а результат до пу
   const commandId = randomUUID();
   const command = receive(pc, "command:execute");
   assert.deepEqual(await send(controller, "command:execute", { commandId, deviceId, action: next }), { ok: true });
-  assert.deepEqual(await command, { commandId, action: next });
+  const { expiresAt, ...received } = await command;
+  assert.deepEqual(received, { commandId, action: next });
+  // Команда діє стільки ж, скільки пульт чекає на відповідь.
+  assert.ok(expiresAt > Date.now() && expiresAt <= Date.now() + TIMEOUT_MS);
 
   const result = receive(controller, "command:result");
   assert.deepEqual(await send(pc, "command:result", { commandId, ok: true }), { ok: true });

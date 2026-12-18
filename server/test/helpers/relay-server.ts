@@ -26,6 +26,12 @@ export async function startRelay(port: number, commandTimeoutMs: number) {
   // Запит /remove-pc імітує видалення ПК власником.
   const http = createServer((request, response) => {
     if (request.url === "/remove-pc") relay.deviceRemoved("owner", PC_ID);
+    // Запит /send надсилає ПК команду в обхід сервера: повторну або прострочену.
+    if (request.url === "/send") {
+      let body = "";
+      request.on("data", (chunk) => (body += chunk));
+      request.on("end", () => io.emit("command:execute", JSON.parse(body)));
+    }
     response.end();
   });
   const io: RelayServer = new Server(http);

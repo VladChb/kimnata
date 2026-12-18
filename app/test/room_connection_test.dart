@@ -172,6 +172,32 @@ void main() {
     expect(pc.message, contains('Підключіть його знову'));
   });
 
+  group('команди в обхід сервера', () {
+    /// Надсилає ПК команду напряму, щоб перевірити саме його захист.
+    Future<void> send(String commandId, Duration timeLeft) => http.post(
+      Uri.parse('http://127.0.0.1:$port/send'),
+      body: jsonEncode({
+        'commandId': commandId,
+        'action': {'type': 'slides', 'direction': 'next'},
+        'expiresAt': DateTime.now().add(timeLeft).millisecondsSinceEpoch,
+      }),
+    );
+
+    test('повторна команда виконується один раз', () async {
+      await send('same-id', const Duration(seconds: 5));
+      await send('same-id', const Duration(seconds: 5));
+      await send('other-id', const Duration(seconds: 5));
+      await waitUntil(pc, () => system.calls.length >= 2);
+      expect(system.calls, ['next', 'next']);
+    });
+
+    test('прострочена команда не виконується', () async {
+      await send('late-id', const Duration(seconds: -1));
+      await waitUntil(pc, () => pc.message.contains('запізнилася'));
+      expect(system.calls, isEmpty);
+    });
+  });
+
   test('чужий пульт не бачить цей ПК', () async {
     final stranger = RoomConnection.controller(
       serverUrl: 'http://127.0.0.1:$port',
