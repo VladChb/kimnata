@@ -1,0 +1,10 @@
+{
+  "name": "@kimnata/shared",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "exports": "./src/protocol.ts",
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}
