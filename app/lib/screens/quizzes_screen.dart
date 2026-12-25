@@ -36,11 +36,27 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
   /// null, доки список не завантажено.
   List<Quiz>? _quizzes;
   String? _error;
+  bool _wasOnline = false;
 
   @override
   void initState() {
     super.initState();
+    _wasOnline = widget.connection.isOnline;
+    widget.connection.addListener(_onConnectionChanged);
     _load();
+  }
+
+  /// Зв'язок повернувся: замінюємо збережену копію свіжим списком.
+  void _onConnectionChanged() {
+    final isOnline = widget.connection.isOnline;
+    if (isOnline && !_wasOnline) _load();
+    _wasOnline = isOnline;
+  }
+
+  @override
+  void dispose() {
+    widget.connection.removeListener(_onConnectionChanged);
+    super.dispose();
   }
 
   /// Виконує [change], якщо вона є, і завантажує свіжий список.
@@ -52,6 +68,10 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
       _quizzes = await widget.api.listQuizzes(serverUrl, token);
     } on ApiException catch (exception) {
       error = 'Помилка: ${errorText(exception.code)}';
+      if (exception.code == 'server_unavailable' && _quizzes == null) {
+        _quizzes = widget.api.cachedQuizzes();
+        if (_quizzes != null) error = '$error\n$savedCopyNote';
+      }
     }
     if (mounted) setState(() => _error = error);
   }

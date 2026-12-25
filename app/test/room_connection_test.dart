@@ -300,6 +300,7 @@ void main() {
     expect(pc.isRoomShown, isFalse);
 
     await sendRoom({
+      'activity': 'quiz',
       'code': '012345',
       'quizName': 'Розминка',
       'phase': 'lobby',

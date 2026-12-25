@@ -39,7 +39,7 @@ void main() {
       ..reply = (request) => switch (request.url.path) {
         '/sessions' => FakeServer.json(200, {
           'sessions': [
-            {...summary, 'participantCount': 2},
+            {...summary, 'activity': 'quiz', 'participantCount': 2},
           ],
         }),
         '/sessions/s1/summary' => FakeServer.json(200, summary),

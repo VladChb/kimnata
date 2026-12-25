@@ -45,6 +45,8 @@ dependencies:
   mobile_scanner: ^7.5.1
   file_selector: 1.1.0
   path_provider: ^2.1.7
+  web: ^1.1.2
+  sqlite3: ^3.9.4
 
 dev_dependencies:
   flutter_test:
@@ -67,6 +69,16 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  # Один файл містить усі товщини від 300 до 900. Його ж бере guest/src/app.css.
+  fonts:
+    - family: Rubik
+      fonts:
+        - asset: fonts/Rubik.ttf
+
+  # Ліцензія шрифту вимагає поширювати її текст разом із ним.
+  assets:
+    - fonts/OFL.txt
 
   # To add assets to your application, add an assets section, like this:
   # assets:

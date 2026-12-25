@@ -1,9 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../board.dart';
 import '../hosted_room.dart';
+import '../poll.dart';
 import '../qr_code.dart';
 import '../screen_room.dart';
 import '../server_url.dart';
+import 'board_canvas.dart';
 import 'room_timer_text.dart';
 
 const _ink = Color(0xFF1B1030);
@@ -20,10 +23,28 @@ const _colors = [
 
 /// Великий екран кімнати: вхід, питання, рейтинг і фігури учасників.
 class BigScreenView extends StatelessWidget {
-  const BigScreenView({super.key, required this.room, required this.serverUrl});
+  const BigScreenView({
+    super.key,
+    required this.room,
+    required this.serverUrl,
+    required this.board,
+  });
 
   final ScreenRoom room;
   final String serverUrl;
+
+  /// Малюнок спільної дошки. Для інших кімнат порожній.
+  final Board board;
+
+  /// Поки на дошці нікого й нічого, показуємо, як зайти.
+  /// У грі дошку видно під час раунду та після нього.
+  bool get _isDrawing => switch (room) {
+    ScreenBoard(:final people) => people.isNotEmpty || !board.isEmpty,
+    ScreenDrawing(:final phase, :final round) =>
+      round != null &&
+          (phase == DrawingPhase.drawing || phase == DrawingPhase.reveal),
+    _ => false,
+  };
 
   @override
   Widget build(BuildContext context) => Material(
@@ -42,37 +63,59 @@ class BigScreenView extends StatelessWidget {
                 spacing: unit * 2,
                 children: [
                   _buildHeader(unit),
-                  Expanded(
-                    child: _ShrinkToFit(
-                      child: switch (room.phase) {
-                        RoomPhase.lobby => _buildLobby(unit),
-                        RoomPhase.finished => _buildWinners(unit),
-                        _ => _buildQuestion(unit),
-                      },
-                    ),
-                  ),
-                  SizedBox(
-                    height: constraints.maxHeight * 0.2,
-                    child: _ShrinkToFit(
-                      child: Wrap(
-                        alignment: WrapAlignment.center,
-                        spacing: unit * 2,
-                        runSpacing: unit,
-                        children: [
-                          for (final (index, person) in room.people.indexed)
-                            _Person(
-                              person: person,
-                              color: _colors[index % _colors.length],
-                              // Рука піднята лише під час питання.
-                              isHandUp:
-                                  person.hasAnswered &&
-                                  room.phase == RoomPhase.question,
-                              unit: unit,
+                  if (room case ScreenDrawing(:final round?) when _isDrawing)
+                    _buildRound(unit, round),
+                  if (_isDrawing)
+                    Expanded(
+                      child: Center(child: BoardCanvas(board: board)),
+                    )
+                  else ...[
+                    Expanded(
+                      child: _ShrinkToFit(
+                        child: switch (room) {
+                          ScreenBoard() ||
+                          ScreenPoll(poll: null) ||
+                          ScreenDrawing(phase: DrawingPhase.lobby) ||
+                          ScreenQuiz(
+                            phase: RoomPhase.lobby,
+                          ) => _buildLobby(unit),
+                          final ScreenDrawing drawing => _buildRanking(
+                            unit,
+                            drawing.top,
+                            'Гру завершено',
+                          ),
+                          ScreenPoll(:final poll?) => _buildPoll(unit, poll),
+                          final ScreenQuiz quiz
+                              when quiz.phase == RoomPhase.finished =>
+                            _buildRanking(
+                              unit,
+                              quiz.top,
+                              'Вікторину завершено',
                             ),
-                        ],
+                          final ScreenQuiz quiz => _buildQuestion(unit, quiz),
+                        },
                       ),
                     ),
-                  ),
+                    SizedBox(
+                      height: constraints.maxHeight * 0.2,
+                      child: _ShrinkToFit(
+                        child: Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: unit * 2,
+                          runSpacing: unit,
+                          children: [
+                            for (final (index, person) in room.people.indexed)
+                              _Person(
+                                person: person,
+                                color: _colors[index % _colors.length],
+                                isHandUp: person.hasAnswered && _isAsking,
+                                unit: unit,
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -82,19 +125,31 @@ class BigScreenView extends StatelessWidget {
     ),
   );
 
+  /// Руки підняті лише доти, доки приймаємо відповіді.
+  bool get _isAsking => switch (room) {
+    ScreenQuiz(:final phase) => phase == RoomPhase.question,
+    ScreenPoll(:final poll) => poll?.isOpen ?? false,
+    ScreenBoard() => false,
+    ScreenDrawing(:final phase) => phase == DrawingPhase.drawing,
+  };
+
+  /// На початку код уже є великими цифрами, а після фіналу він не потрібен.
+  bool get _hasSmallCode => switch (room) {
+    ScreenQuiz(:final phase) =>
+      phase == RoomPhase.question || phase == RoomPhase.reveal,
+    ScreenPoll(:final poll) => poll != null,
+    ScreenBoard() => _isDrawing,
+    ScreenDrawing() => _isDrawing,
+  };
+
   /// Код видно й під час гри, бо зайти можна до останнього питання.
   Widget _buildHeader(double unit) => Row(
     spacing: unit * 4,
     children: [
       Expanded(
-        child: Text(
-          room.quizName,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
+        child: Text(room.title, maxLines: 1, overflow: TextOverflow.ellipsis),
       ),
-      if (room.phase == RoomPhase.question || room.phase == RoomPhase.reveal)
-        Text('Код ${roomCodeText(room.code)}'),
+      if (_hasSmallCode) Text('Код ${roomCodeText(room.code)}'),
     ],
   );
 
@@ -116,7 +171,78 @@ class BigScreenView extends StatelessWidget {
     ],
   );
 
-  Widget _buildQuestion(double unit) {
+  /// Хто малює, скільки лишилося часу, а після раунду — слово.
+  Widget _buildRound(double unit, DrawingRound round) {
+    final timer = round.timer;
+    final word = round.word;
+    final drawing = room as ScreenDrawing;
+    return Row(
+      spacing: unit * 3,
+      children: [
+        Expanded(
+          child: Text(
+            word == null
+                ? 'Малює ${round.drawer}. Вгадали: ${round.guessedCount}'
+                : 'Це було слово: $word',
+            style: TextStyle(fontSize: unit * 5, fontWeight: FontWeight.w600),
+          ),
+        ),
+        if (word != null && drawing.top.isNotEmpty)
+          Text(
+            [
+              for (final (:name, :score, :place) in drawing.top.take(3))
+                '$place. $name: $score',
+            ].join('   '),
+          ),
+        if (timer != null)
+          RoomTimerText(
+            timer: timer,
+            style: TextStyle(fontSize: unit * 6, fontWeight: FontWeight.w600),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildPoll(double unit, Poll poll) {
+    final counts = poll.counts;
+    final votedCount = room.people.where((p) => p.hasAnswered).length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: unit * 2.5,
+      children: [
+        Text(
+          poll.text,
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: unit * 6, fontWeight: FontWeight.w600),
+        ),
+        for (final (index, option) in poll.options.indexed)
+          if (counts == null)
+            _Option(
+              text: option,
+              color: _colors[index % _colors.length],
+              count: null,
+              isCorrect: false,
+              unit: unit,
+            )
+          else
+            _PollBar(
+              text: option,
+              color: _colors[index % _colors.length],
+              count: counts[index],
+              total: poll.total,
+              unit: unit,
+            ),
+        Text(
+          counts == null
+              ? 'Проголосували: $votedCount з ${room.people.length}'
+              : 'Голосів: ${poll.total}',
+          textAlign: TextAlign.center,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildQuestion(double unit, ScreenQuiz room) {
     final question = room.question;
     if (question == null) return const SizedBox();
     final timer = question.timer;
@@ -168,40 +294,42 @@ class BigScreenView extends StatelessWidget {
     );
   }
 
-  Widget _buildWinners(double unit) => Column(
-    spacing: unit * 2,
-    children: [
-      Text(
-        room.top.isEmpty ? 'Вікторину завершено' : 'Переможці',
-        style: TextStyle(fontSize: unit * 8, fontWeight: FontWeight.w600),
-      ),
-      for (final (index, (:name, :score, :place)) in room.top.indexed)
-        Container(
-          width: unit * 80,
-          padding: EdgeInsets.symmetric(
-            horizontal: unit * 3,
-            vertical: unit * 1.5,
+  /// [emptyTitle]: якщо ведучий сховав імена, рейтингу немає.
+  Widget _buildRanking(double unit, List<RankedName> top, String emptyTitle) =>
+      Column(
+        spacing: unit * 2,
+        children: [
+          Text(
+            top.isEmpty ? emptyTitle : 'Переможці',
+            style: TextStyle(fontSize: unit * 8, fontWeight: FontWeight.w600),
           ),
-          decoration: BoxDecoration(
-            color: _colors[index % _colors.length],
-            borderRadius: BorderRadius.circular(unit * 3),
-          ),
-          child: DefaultTextStyle.merge(
-            style: TextStyle(
-              color: _ink,
-              fontSize: unit * (place == 1 ? 6 : 4.5),
-              fontWeight: FontWeight.w600,
+          for (final (index, (:name, :score, :place)) in top.indexed)
+            Container(
+              width: unit * 80,
+              padding: EdgeInsets.symmetric(
+                horizontal: unit * 3,
+                vertical: unit * 1.5,
+              ),
+              decoration: BoxDecoration(
+                color: _colors[index % _colors.length],
+                borderRadius: BorderRadius.circular(unit * 3),
+              ),
+              child: DefaultTextStyle.merge(
+                style: TextStyle(
+                  color: _ink,
+                  fontSize: unit * (place == 1 ? 6 : 4.5),
+                  fontWeight: FontWeight.w600,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(child: Text('$place. $name')),
+                    Text('$score'),
+                  ],
+                ),
+              ),
             ),
-            child: Row(
-              children: [
-                Expanded(child: Text('$place. $name')),
-                Text('$score'),
-              ],
-            ),
-          ),
-        ),
-    ],
-  );
+        ],
+      );
 }
 
 /// Зменшує вміст, якщо він не вміщується у висоту: питання може бути
@@ -276,6 +404,47 @@ class _Option extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Результат одного варіанта голосування зі смугою.
+class _PollBar extends StatelessWidget {
+  const _PollBar({
+    required this.text,
+    required this.color,
+    required this.count,
+    required this.total,
+    required this.unit,
+  });
+
+  final String text;
+  final Color color;
+  final int count;
+  final int total;
+  final double unit;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    spacing: unit,
+    children: [
+      DefaultTextStyle.merge(
+        style: TextStyle(fontSize: unit * 4.2, fontWeight: FontWeight.w600),
+        child: Row(
+          spacing: unit * 2,
+          children: [
+            Expanded(child: Text(text)),
+            Text('$count'),
+          ],
+        ),
+      ),
+      LinearProgressIndicator(
+        value: total == 0 ? 0 : count / total,
+        minHeight: unit * 4,
+        color: color,
+        backgroundColor: const Color(0xFF4A2F6E),
+        borderRadius: BorderRadius.circular(unit * 2),
+      ),
+    ],
+  );
 }
 
 /// Намальована фігура учасника з іменем.

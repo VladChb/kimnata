@@ -104,6 +104,24 @@ class DevicePairing extends ChangeNotifier {
     }
   }
 
+  /// Той самий сервер отримав нову адресу. Ключ пристрою лишається чинним.
+  Future<void> changeServer(String serverUrl) async {
+    final current = device;
+    if (current == null) return;
+    try {
+      await _store.write('deviceServerUrl', serverUrl);
+    } on PlatformException {
+      throw const ApiException('storage_failed');
+    }
+    device = (
+      serverUrl: serverUrl,
+      id: current.id,
+      name: current.name,
+      key: current.key,
+    );
+    notifyListeners();
+  }
+
   /// Забуває ключ на цьому ПК, щоб підключити його знову.
   Future<void> forget() async {
     try {

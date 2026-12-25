@@ -8,6 +8,8 @@
     "start": "node --env-file-if-exists=../.env src/main.ts",
     "migrate": "node --env-file-if-exists=../.env ../node_modules/node-pg-migrate/bin/node-pg-migrate.js up",
     "migrate:down": "node --env-file-if-exists=../.env ../node_modules/node-pg-migrate/bin/node-pg-migrate.js down",
+    "check": "node --env-file-if-exists=../.env scripts/check.ts",
+    "measure": "node --env-file-if-exists=../.env scripts/measure.ts",
     "test": "node --env-file-if-exists=../.env --test \"test/*.test.ts\""
   },
   "dependencies": {

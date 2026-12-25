@@ -1,29 +1,26 @@
-import 'dart:io';
+import 'dart:typed_data';
 
-import 'package:file_selector/file_selector.dart';
-import 'package:flutter/services.dart';
+import 'platform.dart';
 
-// Канал до коду Kotlin у MainActivity.kt.
-const _channel = MethodChannel('kimnata/files');
+/// Вид файлу для вікна збереження.
+typedef FileKind = ({String mimeType, String label, String extension});
 
-/// Питає, куди зберегти таблицю, і записує її.
-/// Повертає false, якщо людина передумала.
-Future<bool> saveCsvFile(String name, Uint8List bytes) async {
-  // Пакет file_selector не має вікна збереження для Android.
-  if (Platform.isAndroid) {
-    final isSaved = await _channel.invokeMethod<bool>('saveCsv', {
-      'name': name,
-      'bytes': bytes,
-    });
-    return isSaved ?? false;
-  }
-  final location = await getSaveLocation(
-    suggestedName: name,
-    acceptedTypeGroups: const [
-      XTypeGroup(label: 'Таблиця CSV', extensions: ['csv']),
-    ],
-  );
-  if (location == null) return false;
-  await File(location.path).writeAsBytes(bytes);
-  return true;
-}
+const csvFile = (mimeType: 'text/csv', label: 'Таблиця CSV', extension: 'csv');
+const pngFile = (mimeType: 'image/png', label: 'Малюнок PNG', extension: 'png');
+
+Future<bool> saveCsvFile(String name, Uint8List bytes) =>
+    saveFile(name, bytes, csvFile);
+
+Future<bool> savePngFile(String name, Uint8List bytes) =>
+    saveFile(name, bytes, pngFile);
+
+/// Питає, куди зберегти файл, і записує його. У браузері файл
+/// завантажується. Повертає false, якщо людина передумала.
+Future<bool> saveFile(String name, Uint8List bytes, FileKind kind) =>
+    saveFileAs(
+      name,
+      bytes,
+      mimeType: kind.mimeType,
+      label: kind.label,
+      extension: kind.extension,
+    );

@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:kimnata/account.dart';
 import 'package:kimnata/device_action.dart';
 import 'package:kimnata/device_pairing.dart';
@@ -44,8 +45,15 @@ void main() {
   late FakeServer server;
   setUp(() => server = FakeServer());
 
-  Future<void> open(WidgetTester tester, {SystemController? controller}) async {
-    final store = FakeSecretStore();
+  Future<void> open(
+    WidgetTester tester, {
+    SystemController? controller,
+    Map<String, String> saved = const {},
+  }) async {
+    final store = FakeSecretStore({
+      'serverUrl': 'http://192.168.0.10:3000',
+      ...saved,
+    });
     final account = Account(api: server.api, store: store);
     final pairing = DevicePairing(api: server.api, store: store);
     await tester.pumpWidget(
@@ -203,6 +211,42 @@ void main() {
     await tester.pump();
     expect(find.textContaining('потрібен https://'), findsOneWidget);
     expect(server.requests, isEmpty);
+  });
+
+  testWidgets('адресу сервера можна змінити без виходу', (tester) async {
+    const newUrl = 'http://192.168.0.20:3000';
+    server.reply = (request) => request.url.host == '192.168.0.20'
+        ? FakeServer.json(200, {'status': 'ok'})
+        : throw http.ClientException('offline');
+    await open(
+      tester,
+      saved: {'email': 'me@example.com', 'token': 'saved-token'},
+    );
+    Future<void> change(String url) async {
+      await tester.enterText(find.byType(TextField), url);
+      await tester.tap(find.text('Зберегти'));
+      await tester.pumpAndSettle();
+    }
+
+    expect(find.text('http://192.168.0.10:3000'), findsOneWidget);
+    await tester.tap(find.text('Змінити адресу сервера'));
+    await tester.pumpAndSettle();
+    await change('http://example.com');
+    expect(find.textContaining('потрібен https://'), findsOneWidget);
+    // Там, де сервера немає, адреса не зберігається.
+    await change('http://192.168.0.30:3000');
+    expect(find.textContaining('Помилка: сервер недоступний'), findsOneWidget);
+
+    await change(newUrl);
+    expect(find.text('Зберегти'), findsNothing);
+    expect(find.text(newUrl), findsOneWidget);
+    expect(find.text('me@example.com'), findsOneWidget);
+    // Перевірка адреси не надсилає токен незнайомому серверу.
+    final checks = server.requests.where((r) => r.url.path == '/health');
+    expect(checks, hasLength(2));
+    for (final check in checks) {
+      expect(check.headers, isNot(contains('authorization')));
+    }
   });
 
   testWidgets('помилка сервера показується українською', (tester) async {

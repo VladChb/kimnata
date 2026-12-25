@@ -5,9 +5,11 @@ import '../api_client.dart';
 import '../error_text.dart';
 import '../last_seen_text.dart';
 import '../session_summary.dart';
+import 'drawing_results_screen.dart';
+import 'poll_results_screen.dart';
 import 'summary_screen.dart';
 
-/// Зіграні вікторини, найновіші перші.
+/// Минулі вікторини, голосування й ігри «Вгадай малюнок», найновіші перші.
 class SessionHistoryScreen extends StatefulWidget {
   const SessionHistoryScreen({
     super.key,
@@ -51,11 +53,23 @@ class _SessionHistoryScreenState extends State<SessionHistoryScreen> {
 
   void _open(PastSession past) => Navigator.of(context).push(
     MaterialPageRoute<void>(
-      builder: (_) => SummaryScreen(
-        api: widget.api,
-        session: widget.session,
-        sessionId: past.id,
-      ),
+      builder: (_) => switch (past.activity) {
+        'poll' => PollResultsScreen(
+          api: widget.api,
+          session: widget.session,
+          sessionId: past.id,
+        ),
+        'drawing' => DrawingResultsScreen(
+          api: widget.api,
+          session: widget.session,
+          sessionId: past.id,
+        ),
+        _ => SummaryScreen(
+          api: widget.api,
+          session: widget.session,
+          sessionId: past.id,
+        ),
+      },
     ),
   );
 
@@ -79,12 +93,17 @@ class _SessionHistoryScreenState extends State<SessionHistoryScreen> {
               const Center(child: CircularProgressIndicator())
             else if (sessions.isEmpty)
               const Text(
-                'Тут з\'являться зіграні вікторини та їхні підсумки.',
+                'Тут з\'являться минулі вікторини, голосування й ігри.',
                 textAlign: TextAlign.center,
               ),
             for (final past in sessions ?? const <PastSession>[])
               ListTile(
                 contentPadding: EdgeInsets.zero,
+                leading: Icon(switch (past.activity) {
+                  'poll' => Icons.how_to_vote,
+                  'drawing' => Icons.brush,
+                  _ => Icons.quiz,
+                }),
                 title: Text(past.name),
                 subtitle: Text(
                   '${dateTimeText(past.createdAt)} · '

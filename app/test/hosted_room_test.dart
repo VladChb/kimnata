@@ -42,6 +42,7 @@ Map<String, Object?> room(
   List<Object> participants = const [],
   Object? question,
 }) => {
+  'activity': 'quiz',
   'id': 's1',
   'code': '012345',
   'quizName': 'Розминка',
@@ -137,6 +138,7 @@ void main() {
     await tap(tester, find.text('Відкрити кімнату'));
     expect(server.requests.last.url.path, '/sessions');
     expect(jsonDecode(server.requests.last.body), {
+      'activity': 'quiz',
       'quizId': 'q1',
       'questionCount': 2,
       'secondsPerQuestion': 30,

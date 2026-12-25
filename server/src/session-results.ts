@@ -1,5 +1,11 @@
 import type { QuizInput } from "@kimnata/shared/quizzes";
-import { sessionParamsSchema, type SessionListItem, type SessionSummary } from "@kimnata/shared/sessions";
+import {
+  sessionParamsSchema,
+  type DrawingResult,
+  type PollResult,
+  type SessionListItem,
+  type SessionSummary,
+} from "@kimnata/shared/sessions";
 import type { FastifyInstance } from "fastify";
 import type pg from "pg";
 import { findUser } from "./auth.ts";
@@ -17,9 +23,9 @@ interface SavedSession {
 }
 
 async function listSessions(db: pg.Pool, userId: string): Promise<SessionListItem[]> {
-  // Кімнати, де не зіграли жодного питання, у списку не потрібні.
+  // Кімнати, де не завершили жодного питання чи голосування, у списку не потрібні.
   const result = await db.query<SessionListItem>(
-    `SELECT s.id, s.name, s.created_at AS "createdAt", count(p.id)::int AS "participantCount"
+    `SELECT s.id, s.activity, s.name, s.created_at AS "createdAt", count(p.id)::int AS "participantCount"
      FROM sessions s JOIN participants p ON p.session_id = s.id
      WHERE s.user_id = $1 AND s.asked_count > 0
      GROUP BY s.id
@@ -33,7 +39,7 @@ async function listSessions(db: pg.Pool, userId: string): Promise<SessionListIte
 async function loadSession(db: pg.Pool, userId: string, id: string): Promise<SavedSession | undefined> {
   const sessions = await db.query<Omit<SavedSession, "participants"> & { askedCount: number }>(
     `SELECT id, name, created_at AS "createdAt", questions, asked_count AS "askedCount"
-     FROM sessions WHERE id = $1 AND user_id = $2`,
+     FROM sessions WHERE id = $1 AND user_id = $2 AND activity = 'quiz'`,
     [id, userId],
   );
   const session = sessions.rows[0];
@@ -66,6 +72,41 @@ async function loadSession(db: pg.Pool, userId: string, id: string): Promise<Sav
       score,
       answers: questions.map((_, index) => answers.find((answer) => answer.index === index)?.option ?? null),
     })),
+  };
+}
+
+async function loadPolls(db: pg.Pool, userId: string, id: string): Promise<PollResult[]> {
+  const result = await db.query<PollResult>(
+    `SELECT p.text, p.options, p.counts
+     FROM polls p JOIN sessions s ON s.id = p.session_id
+     WHERE s.id = $1 AND s.user_id = $2
+     ORDER BY p.poll_index`,
+    [id, userId],
+  );
+  return result.rows;
+}
+
+async function loadDrawing(db: pg.Pool, userId: string, id: string): Promise<DrawingResult | undefined> {
+  const owned = await db.query("SELECT 1 FROM sessions WHERE id = $1 AND user_id = $2 AND activity = 'drawing'", [
+    id,
+    userId,
+  ]);
+  if (owned.rowCount === 0) return undefined;
+  const participants = await db.query<{ name: string; score: number }>(
+    "SELECT name, score FROM participants WHERE session_id = $1 ORDER BY score DESC, joined_at, id",
+    [id],
+  );
+  const rounds = await db.query<DrawingResult["rounds"][number]>(
+    `SELECT p.name AS drawer, r.word, r.guessed_count AS "guessedCount"
+     FROM drawing_rounds r JOIN participants p ON p.id = r.drawer_id
+     WHERE r.session_id = $1
+     ORDER BY r.round_index`,
+    [id],
+  );
+  const scores = participants.rows.map(({ score }) => score);
+  return {
+    participants: participants.rows.map(({ name, score }) => ({ name, score, place: 1 + scores.indexOf(score) })),
+    rounds: rounds.rows,
   };
 }
 
@@ -114,7 +155,7 @@ export function createCsv(session: SavedSession): string {
   return `\uFEFF${rows.map((row) => row.map(csvCell).join(";")).join("\r\n")}\r\n`;
 }
 
-// Результати зіграних вікторин. Усі запити лише для власника кімнати.
+// Результати минулих кімнат. Усі запити лише для власника кімнати.
 export function registerSessionResults(app: FastifyInstance, db: pg.Pool, sessions: Sessions): void {
   app.get("/sessions", async (request, reply) => {
     const user = await findUser(db, request);
@@ -133,6 +174,30 @@ export function registerSessionResults(app: FastifyInstance, db: pg.Pool, sessio
     const session = await loadSession(db, user.id, params.data.id);
     if (!session) return fail(reply, 404, "session_not_found");
     return summarize(session);
+  });
+
+  app.get("/sessions/:id/polls", async (request, reply) => {
+    const user = await findUser(db, request);
+    if (!user) return fail(reply, 401, "unauthorized");
+    const params = sessionParamsSchema.safeParse(request.params);
+    if (!params.success) return fail(reply, 400, "invalid_data");
+    await sessions.flush();
+    const polls = await loadPolls(db, user.id, params.data.id);
+    // У списку минулих ігор голосування є, лише якщо завершили хоч одне.
+    if (polls.length === 0) return fail(reply, 404, "session_not_found");
+    return { polls };
+  });
+
+  app.get("/sessions/:id/drawing", async (request, reply) => {
+    const user = await findUser(db, request);
+    if (!user) return fail(reply, 401, "unauthorized");
+    const params = sessionParamsSchema.safeParse(request.params);
+    if (!params.success) return fail(reply, 400, "invalid_data");
+    // Останній раунд ще може записуватися.
+    await sessions.flush();
+    const result = await loadDrawing(db, user.id, params.data.id);
+    if (!result) return fail(reply, 404, "session_not_found");
+    return result;
   });
 
   app.get("/sessions/:id/csv", async (request, reply) => {

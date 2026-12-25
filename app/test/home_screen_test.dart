@@ -67,6 +67,7 @@ void main() {
             email: 'me@example.com',
           ),
           onLogout: () => fail('вихід з облікового запису не потрібен'),
+          onChangeServer: (_) async {},
           connect: (_) => connection,
         ),
       ),
@@ -86,6 +87,7 @@ void main() {
     expect(find.text('Повернутися до кімнати'), findsNothing);
     expect(find.text('Покликати гостей'), findsOneWidget);
     connection.showRoom({
+      'activity': 'quiz',
       'id': 's1',
       'code': '012345',
       'quizName': 'Розминка',

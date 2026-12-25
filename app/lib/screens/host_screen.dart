@@ -5,14 +5,18 @@ import '../api_client.dart';
 import '../device_action.dart';
 import '../error_text.dart';
 import '../hosted_room.dart';
-import '../qr_code.dart';
 import '../room_connection.dart';
-import '../server_url.dart';
+import 'board_host_view.dart';
 import 'device_dialogs.dart';
+import 'drawing_host_view.dart';
+import 'option_result_row.dart';
+import 'poll_form_screen.dart';
+import 'poll_host_view.dart';
+import 'room_invite.dart';
 import 'room_timer_text.dart';
 import 'summary_screen.dart';
 
-/// Екран ведучого: вхід учасників, питання, відповіді та рейтинг.
+/// Екран ведучого: вхід учасників і хід вікторини чи голосування.
 /// Стан кімнати зберігає сервер, тому цей екран можна закрити й відкрити знову.
 class HostScreen extends StatefulWidget {
   const HostScreen({
@@ -99,10 +103,22 @@ class _HostScreenState extends State<HostScreen> {
     ),
   );
 
+  Future<void> _createPoll(HostedPoll room) => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => PollFormScreen(
+        onStart: (text, options) =>
+            widget.connection.startPoll(room.id, text, options),
+      ),
+    ),
+  );
+
   Future<void> _close(HostedRoom room) async {
     // Після підсумку губити вже нічого.
-    if (room.phase != RoomPhase.finished &&
-        !await confirmRoomClosing(context)) {
+    final isFinished =
+        (room is HostedQuiz && room.phase == RoomPhase.finished) ||
+        (room is HostedDrawing && room.phase == DrawingPhase.finished);
+    final isBoard = room is HostedBoard;
+    if (!isFinished && !await confirmRoomClosing(context, isBoard: isBoard)) {
       return;
     }
     await _send(RoomCommand.close);
@@ -119,7 +135,7 @@ class _HostScreenState extends State<HostScreen> {
         final error = _error;
         return Scaffold(
           appBar: AppBar(
-            title: Text(room?.quizName ?? 'Кімната'),
+            title: Text(room?.title ?? 'Кімната'),
             actions: [
               if (room != null)
                 TextButton(
@@ -129,37 +145,127 @@ class _HostScreenState extends State<HostScreen> {
             ],
           ),
           body: SafeArea(
-            child: ListView(
-              padding: const EdgeInsets.all(24),
-              children: [
-                if (!connection.isOnline) ...[
-                  Text(connection.message, textAlign: TextAlign.center),
-                  const SizedBox(height: 16),
+            // На дошці малюють пальцем, тому прокрутки там немає.
+            child: switch (room) {
+              final HostedBoard room => BoardHostView(
+                room: room,
+                connection: connection,
+                onShowScreen: _chooseScreen,
+              ),
+              final HostedDrawing room => DrawingHostView(
+                room: room,
+                board: connection.board,
+                serverUrl: connection.serverUrl,
+                onCommand: _send,
+                onShowScreen: _chooseScreen,
+              ),
+              _ => ListView(
+                padding: const EdgeInsets.all(24),
+                children: [
+                  if (!connection.isOnline) ...[
+                    Text(connection.message, textAlign: TextAlign.center),
+                    const SizedBox(height: 16),
+                  ],
+                  if (room != null)
+                    ..._buildRoom(room)
+                  else if (_wasOpen)
+                    const Text('Кімнату закрито', textAlign: TextAlign.center)
+                  else if (connection.isOnline)
+                    const Center(child: CircularProgressIndicator()),
+                  if (error != null) ...[
+                    const SizedBox(height: 16),
+                    Text(error, textAlign: TextAlign.center),
+                  ],
                 ],
-                if (room != null)
-                  ..._buildRoom(room)
-                else if (_wasOpen)
-                  const Text('Кімнату закрито', textAlign: TextAlign.center)
-                else if (connection.isOnline)
-                  const Center(child: CircularProgressIndicator()),
-                if (error != null) ...[
-                  const SizedBox(height: 16),
-                  Text(error, textAlign: TextAlign.center),
-                ],
-              ],
-            ),
+              ),
+            },
           ),
+          bottomNavigationBar: room is HostedDrawing && error != null
+              ? Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Text(error, textAlign: TextAlign.center),
+                )
+              : null,
         );
       },
     );
   }
 
   List<Widget> _buildRoom(HostedRoom room) {
+    final people = switch (room) {
+      HostedQuiz() => _buildPlayers(room),
+      HostedPoll() => _buildVoters(room),
+      HostedBoard() || HostedDrawing() => const <Widget>[],
+    };
+    return [
+      ...switch (room) {
+        HostedQuiz() => _buildQuiz(room),
+        HostedPoll() => [
+          PollHostView(
+            room: room,
+            serverUrl: widget.connection.serverUrl,
+            onCreate: () => _createPoll(room),
+            onFinish: () => _send(RoomCommand.reveal),
+          ),
+        ],
+        // Дошку й гру показують окремі екрани замість цього списку.
+        HostedBoard() || HostedDrawing() => const <Widget>[],
+      },
+      const SizedBox(height: 12),
+      OutlinedButton(
+        onPressed: _chooseScreen,
+        child: const Text('Показати на екрані'),
+      ),
+      if (_wasShown && widget.connection.isOnline) ...[
+        const SizedBox(height: 8),
+        Text(widget.connection.message, textAlign: TextAlign.center),
+      ],
+      const SizedBox(height: 24),
+      Text(
+        'Учасники: ${people.length}',
+        style: Theme.of(context).textTheme.titleMedium,
+      ),
+      ...people,
+    ];
+  }
+
+  List<Widget> _buildPlayers(HostedQuiz room) {
+    final phase = room.phase;
+    final isPlaying = phase != RoomPhase.lobby;
+    final isAsked = phase == RoomPhase.question || phase == RoomPhase.reveal;
+    return [
+      for (final player in room.participants)
+        _ParticipantTile(
+          title: isPlaying ? '${player.place}. ${player.name}' : player.name,
+          isOnline: player.isOnline,
+          hasAnswered: isAsked ? player.hasAnswered : null,
+          score: isPlaying ? player.score : null,
+        ),
+    ];
+  }
+
+  List<Widget> _buildVoters(HostedPoll room) => [
+    for (final voter in room.participants)
+      _ParticipantTile(
+        title: voter.name,
+        isOnline: voter.isOnline,
+        hasAnswered: room.poll == null ? null : voter.hasVoted,
+      ),
+  ];
+
+  List<Widget> _buildQuiz(HostedQuiz room) {
     final question = room.question;
     return [
-      if (room.phase == RoomPhase.lobby)
-        ..._buildLobby(room)
-      else if (question != null)
+      if (room.phase == RoomPhase.lobby) ...[
+        RoomInvite(code: room.code, serverUrl: widget.connection.serverUrl),
+        const SizedBox(height: 24),
+        FilledButton(
+          onPressed: room.participants.isEmpty
+              ? null
+              : () => _send(RoomCommand.next),
+          child: const Text('Почати вікторину'),
+        ),
+      ] else if (question != null)
         ..._buildQuestion(room, question)
       else ...[
         Text(
@@ -172,54 +278,10 @@ class _HostScreenState extends State<HostScreen> {
           child: const Text('Підсумок групи'),
         ),
       ],
-      const SizedBox(height: 12),
-      OutlinedButton(
-        onPressed: _chooseScreen,
-        child: const Text('Показати на екрані'),
-      ),
-      if (_wasShown && widget.connection.isOnline) ...[
-        const SizedBox(height: 8),
-        Text(widget.connection.message, textAlign: TextAlign.center),
-      ],
-      const SizedBox(height: 24),
-      Text(
-        'Учасники: ${room.participants.length}',
-        style: Theme.of(context).textTheme.titleMedium,
-      ),
-      for (final participant in room.participants)
-        _ParticipantTile(participant: participant, phase: room.phase),
     ];
   }
 
-  List<Widget> _buildLobby(HostedRoom room) {
-    final serverUrl = widget.connection.serverUrl;
-    return [
-      Center(child: QrCodeView(guestPageUrl(serverUrl, room.code))),
-      const SizedBox(height: 16),
-      Text(
-        roomCodeText(room.code),
-        textAlign: TextAlign.center,
-        style: Theme.of(context).textTheme.displayMedium,
-      ),
-      Text(
-        'Наведіть камеру на код або відкрийте\n${guestPageUrl(serverUrl)}',
-        textAlign: TextAlign.center,
-      ),
-      if (isThisDeviceOnly(serverUrl)) ...[
-        const SizedBox(height: 16),
-        const Text(thisDeviceOnlyHint, textAlign: TextAlign.center),
-      ],
-      const SizedBox(height: 24),
-      FilledButton(
-        onPressed: room.participants.isEmpty
-            ? null
-            : () => _send(RoomCommand.next),
-        child: const Text('Почати вікторину'),
-      ),
-    ];
-  }
-
-  List<Widget> _buildQuestion(HostedRoom room, HostedQuestion question) {
+  List<Widget> _buildQuestion(HostedQuiz room, HostedQuestion question) {
     final isRevealed = room.phase == RoomPhase.reveal;
     final isLast = question.index + 1 == question.total;
     final timer = question.timer;
@@ -242,7 +304,7 @@ class _HostScreenState extends State<HostScreen> {
       Text(question.text, style: Theme.of(context).textTheme.headlineSmall),
       const SizedBox(height: 16),
       for (final (index, option) in question.options.indexed)
-        _OptionRow(
+        OptionResultRow(
           text: option,
           count: question.counts[index],
           total: room.answeredCount,
@@ -289,78 +351,38 @@ class _HostScreenState extends State<HostScreen> {
   }
 }
 
-/// Варіант відповіді та частка тих, хто його вибрав.
-class _OptionRow extends StatelessWidget {
-  const _OptionRow({
-    required this.text,
-    required this.count,
-    required this.total,
-    required this.isCorrect,
+class _ParticipantTile extends StatelessWidget {
+  const _ParticipantTile({
+    required this.title,
+    required this.isOnline,
+    this.hasAnswered,
+    this.score,
   });
 
-  final String text;
-  final int count;
-  final int total;
-  final bool isCorrect;
+  final String title;
+  final bool isOnline;
+
+  /// null, коли зараз нічого не питають.
+  final bool? hasAnswered;
+
+  /// null, якщо балів немає.
+  final int? score;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: Column(
-        spacing: 6,
-        children: [
-          Row(
-            spacing: 12,
-            children: [
-              if (isCorrect)
-                const Icon(
-                  Icons.check_circle,
-                  semanticLabel: 'Правильна відповідь',
-                ),
-              Expanded(child: Text(text)),
-              Text('$count'),
-            ],
-          ),
-          LinearProgressIndicator(
-            value: total == 0 ? 0 : count / total,
-            minHeight: 8,
-            borderRadius: BorderRadius.circular(4),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ParticipantTile extends StatelessWidget {
-  const _ParticipantTile({required this.participant, required this.phase});
-
-  final RoomParticipant participant;
-  final RoomPhase phase;
-
-  @override
-  Widget build(BuildContext context) {
-    final isPlaying = phase != RoomPhase.lobby;
-    final isAsked = phase == RoomPhase.question || phase == RoomPhase.reveal;
+    final score = this.score;
     final status = [
-      if (isAsked) participant.hasAnswered ? 'відповідь є' : 'без відповіді',
-      if (!participant.isOnline) "немає зв'язку",
+      if (hasAnswered case final hasAnswered?)
+        hasAnswered ? 'відповідь є' : 'без відповіді',
+      if (!isOnline) "немає зв'язку",
     ].join(', ');
     return ListTile(
       contentPadding: EdgeInsets.zero,
-      title: Text(
-        isPlaying
-            ? '${participant.place}. ${participant.name}'
-            : participant.name,
-      ),
+      title: Text(title),
       subtitle: status.isEmpty ? null : Text(status),
-      trailing: isPlaying
-          ? Text(
-              '${participant.score}',
-              style: Theme.of(context).textTheme.titleMedium,
-            )
-          : null,
+      trailing: score == null
+          ? null
+          : Text('$score', style: Theme.of(context).textTheme.titleMedium),
     );
   }
 }

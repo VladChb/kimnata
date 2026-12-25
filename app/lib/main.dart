@@ -1,34 +1,21 @@
-import 'dart:io';
-
 import 'package:material_ui/material_ui.dart';
 
 import 'account.dart';
-import 'android_system_controller.dart';
 import 'api_client.dart';
 import 'device_pairing.dart';
 import 'launch_items.dart';
-import 'linux_system_controller.dart';
+import 'platform.dart';
 import 'room_connection.dart';
 import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/this_pc_screen.dart';
-import 'secret_store.dart';
 import 'system_controller.dart';
-import 'windows_system_controller.dart';
 
-/// Вибирає реалізацію для поточної ОС. Android лише показує віджети.
-SystemController? createSystemController() {
-  if (Platform.isWindows) return WindowsSystemController();
-  if (Platform.isLinux) return LinuxSystemController();
-  if (Platform.isAndroid) return AndroidSystemController();
-  return null;
-}
-
-void main() {
+Future<void> main() async {
   // Потрібно, бо сховище використовуємо ще до показу першого екрана.
   WidgetsFlutterBinding.ensureInitialized();
-  final api = ApiClient();
-  final store = SystemSecretStore();
+  final api = ApiClient(null, await openLocalCache());
+  final store = createSecretStore();
   runApp(
     KimnataApp(
       api: api,
@@ -67,6 +54,7 @@ class KimnataApp extends StatelessWidget {
       // Стрічка DEBUG закривала б код кімнати на великому екрані.
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
+        fontFamily: 'Rubik',
         colorScheme: ColorScheme.fromSeed(
           seedColor: const Color(0xFF4A2F6E),
           brightness: Brightness.dark,
@@ -122,6 +110,14 @@ class _StartScreenState extends State<StartScreen> {
   /// null, доки не завершилося завантаження збережених даних.
   bool? _showThisPc;
 
+  /// Пульт і «Цей ПК» працюють з одним сервером, тому адресу змінюємо разом.
+  /// Спершу перевіряємо, що там справді сервер: інакше зберегли б помилку.
+  Future<void> _changeServer(String serverUrl) async {
+    await widget.api.checkServer(serverUrl);
+    await widget.pairing.changeServer(serverUrl);
+    await widget.account.changeServer(serverUrl);
+  }
+
   @override
   Widget build(BuildContext context) {
     final StartScreen(:account, :pairing, :systemController) = widget;
@@ -134,11 +130,11 @@ class _StartScreenState extends State<StartScreen> {
           );
         }
         // Підключений ПК після запуску одразу чекає на команди. Телефон
-        // власника частіше потрібен як пульт, тому відкриває меню.
+        // і браузер власника частіше потрібні як пульт, тому відкривають меню.
         // ??= присвоює значення лише один раз, як у C#.
         final showThisPc = _showThisPc ??=
             pairing.device != null &&
-            !(Platform.isAndroid && account.session != null);
+            !(isScreenDevice && account.session != null);
         if (systemController != null && showThisPc) {
           return ThisPcScreen(
             pairing: pairing,
@@ -146,6 +142,7 @@ class _StartScreenState extends State<StartScreen> {
             launchItems: widget.launchItems,
             lastServerUrl: account.lastServerUrl,
             onClose: () => setState(() => _showThisPc = false),
+            onChangeServer: _changeServer,
           );
         }
         final onOpenThisPc = systemController == null
@@ -156,9 +153,12 @@ class _StartScreenState extends State<StartScreen> {
           return LoginScreen(account: account, onOpenThisPc: onOpenThisPc);
         }
         return HomeScreen(
+          // Нова адреса створює екран заново разом зі з'єднанням.
+          key: ValueKey(session.serverUrl),
           api: widget.api,
           session: session,
           onLogout: account.logout,
+          onChangeServer: _changeServer,
           onOpenThisPc: onOpenThisPc,
           connect: widget.connect,
         );

@@ -155,6 +155,7 @@ class _AddDeviceScreenState extends State<AddDeviceScreen> {
       'windows' => 'Windows',
       'linux' => 'Linux',
       'android' => 'Android',
+      'web' => 'Браузер',
       final other => other,
     }, textAlign: TextAlign.center),
     const SizedBox(height: 24),

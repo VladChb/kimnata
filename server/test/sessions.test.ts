@@ -2,7 +2,19 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import { after, afterEach, beforeEach, describe, test } from "node:test";
-import type { GuestState, HostState, ScreenState } from "@kimnata/shared/sessions";
+import { applyBoardChange, type BoardChange, type BoardItem } from "@kimnata/shared/board";
+import type {
+  GuestBoardState,
+  GuestDrawingState,
+  GuestPollState,
+  GuestQuizState,
+  HostBoardState,
+  HostDrawingState,
+  HostPollState,
+  HostQuizState,
+  ScreenDrawingState,
+  ScreenQuizState,
+} from "@kimnata/shared/sessions";
 import { io, type Socket } from "socket.io-client";
 import { buildApp } from "../src/app.ts";
 import { createPool } from "../src/db.ts";
@@ -95,6 +107,7 @@ describe("кімната наживо", { skip }, () => {
     ],
   };
   const settings = {
+    activity: "quiz",
     questionCount: 50,
     secondsPerQuestion: 60,
     shuffleQuestions: false,
@@ -113,7 +126,7 @@ describe("кімната наживо", { skip }, () => {
   }
 
   function connectHost(token: string) {
-    const host = new Peer<HostState | null>(url, { token }, (data) => (data as { session: HostState | null }).session);
+    const host = new Peer<HostQuizState | null>(url, { token }, (data) => (data as { session: HostQuizState | null }).session);
     peers.push(host);
     return host;
   }
@@ -133,7 +146,7 @@ describe("кімната наживо", { skip }, () => {
   }
 
   function connectGuest(participantKey: string, headers: Record<string, string> = {}) {
-    const guest = new Peer<GuestState>(`${url}/guest`, { participantKey }, (state) => state as GuestState, headers);
+    const guest = new Peer<GuestQuizState>(`${url}/guest`, { participantKey }, (state) => state as GuestQuizState, headers);
     peers.push(guest);
     return guest;
   }
@@ -299,10 +312,10 @@ describe("кімната наживо", { skip }, () => {
     const { code, secret } = (await post("/pairing/start", { name: "Екран", platform: "windows" })).json();
     await post("/pairing/confirm", { code }, token);
     const { deviceKey } = (await post("/pairing/claim", { secret })).json();
-    const screen = new Peer<ScreenState | null>(
+    const screen = new Peer<ScreenQuizState | null>(
       url,
       { deviceKey },
-      (data) => (data as { session: ScreenState | null }).session,
+      (data) => (data as { session: ScreenQuizState | null }).session,
     );
     peers.push(screen);
     return screen;
@@ -359,6 +372,339 @@ describe("кімната наживо", { skip }, () => {
     assert.deepEqual((await get("/sessions", stranger)).json(), { sessions: [] });
   });
 
+  async function openPoll() {
+    const token = await addOwner();
+    const host = new Peer<HostPollState | null>(url, { token }, (data) => (data as { session: HostPollState | null }).session);
+    peers.push(host);
+    const opened = await post("/sessions", { activity: "poll" }, token);
+    assert.equal(opened.statusCode, 201);
+    await host.until(({ state }) => state);
+    const { id, code } = host.state!;
+    const start = (poll: object) => host.send("poll:start", { sessionId: id, ...poll });
+    const finish = () => host.send("session:control", { sessionId: id, command: "reveal" });
+    return { token, host, id, code, start, finish };
+  }
+
+  async function joinPoll(code: string, name: string) {
+    const key: string = (await post("/sessions/join", { code, name })).json().participantKey;
+    const connect = () => {
+      const guest = new Peer<GuestPollState>(`${url}/guest`, { participantKey: key }, (state) => state as GuestPollState);
+      peers.push(guest);
+      return guest;
+    };
+    return { guest: connect(), connect };
+  }
+
+  const lunch = { text: "Що на обід?", options: ["Борщ", "Піца"] };
+  const get = (path: string, token: string) =>
+    app.inject({ url: path, headers: { authorization: `Bearer ${token}` } });
+
+  test("голосування: голос переживає перезавантаження, а в базі лише кількість", async () => {
+    const { token, host, id, code, start, finish } = await openPoll();
+    const [olia, ivan] = [await joinPoll(code, "Оля"), await joinPoll(code, "Іван")];
+    assert.deepEqual(await start(lunch), { ok: true });
+    await olia.guest.until(({ state }) => state?.poll);
+    assert.deepEqual(await olia.guest.send("poll:vote", { pollIndex: 0, option: 0 }), { ok: true });
+    olia.guest.socket.disconnect();
+    const reloaded = olia.connect();
+    await reloaded.until(({ state }) => state?.poll?.vote === 0);
+    await reloaded.send("poll:vote", { pollIndex: 0, option: 1 });
+    await ivan.guest.send("poll:vote", { pollIndex: 0, option: 1 });
+
+    // Незавершене голосування в минулі ігри не потрапляє.
+    assert.deepEqual((await get("/sessions", token)).json().sessions, []);
+    await finish();
+    await host.until(({ state }) => state?.poll?.counts);
+    assert.deepEqual(host.state!.poll!.counts, [0, 2]);
+
+    const [item] = (await get("/sessions", token)).json().sessions;
+    assert.deepEqual([item.id, item.activity, item.participantCount], [id, "poll", 2]);
+    assert.deepEqual((await get(`/sessions/${id}/polls`, token)).json(), { polls: [{ ...lunch, counts: [0, 2] }] });
+    // Підсумку з балами в голосування немає.
+    assert.equal((await get(`/sessions/${id}/summary`, token)).statusCode, 404);
+    assert.equal((await get(`/sessions/${id}/csv`, token)).statusCode, 404);
+    const stranger = await addOwner();
+    assert.equal((await get(`/sessions/${id}/polls`, stranger)).statusCode, 404);
+    const answers = await db.query(
+      "SELECT 1 FROM answers a JOIN participants p ON p.id = a.participant_id WHERE p.session_id = $1",
+      [id],
+    );
+    assert.equal(answers.rowCount, 0);
+  });
+
+  test("голосування починає лише ведучий своєї кімнати й лише з правильними даними", async () => {
+    const { id, code, start, host } = await openPoll();
+    const { guest } = await joinPoll(code, "Оля");
+    const stranger = connectHost(await addOwner());
+    const foreign = await stranger.send("poll:start", { sessionId: id, ...lunch });
+    assert.deepEqual(foreign, { ok: false, error: "session_not_found" });
+
+    const invalid = { ok: false, error: "invalid_data" };
+    assert.deepEqual(await start({ ...lunch, options: ["Борщ"] }), invalid);
+    assert.deepEqual(await start({ ...lunch, options: ["Борщ", "борщ"] }), invalid);
+    assert.deepEqual(await start({ ...lunch, text: " " }), invalid);
+
+    let answered = false;
+    guest.socket.emit("poll:start", { sessionId: id, ...lunch }, () => (answered = true));
+    assert.deepEqual(await guest.send("poll:vote", { pollIndex: 0, option: -1 }), invalid);
+    assert.equal(answered, false);
+    assert.equal(host.state!.poll, null);
+  });
+
+  test("події вікторини й голосування не змішуються", async () => {
+    const wrong = { ok: false, error: "wrong_activity" };
+    const poll = await openPoll();
+    const voter = await joinPoll(poll.code, "Оля");
+    assert.deepEqual(await voter.guest.send("quiz:answer", { questionIndex: 0, option: 0 }), wrong);
+
+    const room = await openRoom();
+    const player = await join(room.code, "Оля");
+    assert.deepEqual(await player.guest.send("poll:vote", { pollIndex: 0, option: 0 }), wrong);
+    assert.deepEqual(await room.host.send("poll:start", { sessionId: room.id, ...lunch }), wrong);
+  });
+
+  // Малюнок, який бачить з'єднання: увесь після підключення, далі зміни.
+  function watchBoard(socket: Socket) {
+    const board = { items: [] as BoardItem[], changes: 0 };
+    socket.on("board:snapshot", ({ items }: { items: BoardItem[] }) => (board.items = items));
+    socket.on("board:change", (change: BoardChange) => {
+      applyBoardChange(board.items, change);
+      board.changes++;
+    });
+    return board;
+  }
+
+  async function openBoard() {
+    const token = await addOwner();
+    const host = new Peer<HostBoardState | null>(url, { token }, (data) => (data as { session: HostBoardState | null }).session);
+    peers.push(host);
+    const board = watchBoard(host.socket);
+    assert.equal((await post("/sessions", { activity: "board" }, token)).statusCode, 201);
+    await host.until(({ state }) => state);
+    return { token, host, board, code: host.state!.code };
+  }
+
+  async function joinBoard(code: string, name: string) {
+    const { participantKey } = (await post("/sessions/join", { code, name })).json();
+    const guest = new Peer<GuestBoardState>(`${url}/guest`, { participantKey }, (state) => state as GuestBoardState);
+    peers.push(guest);
+    const board = watchBoard(guest.socket);
+    await guest.until(({ state }) => state);
+    return { guest, board };
+  }
+
+  // Дочекатися, доки всі з'єднання отримають однакову кількість змін.
+  async function settle(...boards: { changes: number }[]) {
+    for (let attempt = 0; attempt < 50; attempt++) {
+      if (new Set(boards.map(({ changes }) => changes)).size === 1) return;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  }
+
+  test("дошка: троє малюють одночасно, пізній учасник бачить усе, а скасування чіпає лише своє", async () => {
+    const { host, board, code } = await openBoard();
+    const [olia, ivan, petro] = await Promise.all([joinBoard(code, "Оля"), joinBoard(code, "Іван"), joinBoard(code, "Петро")]);
+    const ok = { ok: true };
+    // Усі троє й ведучий малюють водночас, частинами.
+    const draw = async (peer: Peer<unknown>, color: number, y: number) => {
+      assert.deepEqual(await peer.send("board:stroke_start", { color, size: 0, points: [[0, y]] }), ok);
+      for (let x = 10; x <= 50; x += 10) assert.deepEqual(await peer.send("board:stroke_points", { points: [[x, y]] }), ok);
+      assert.deepEqual(await peer.send("board:stroke_end", {}), ok);
+    };
+    await Promise.all([draw(olia.guest, 1, 100), draw(ivan.guest, 2, 200), draw(petro.guest, 3, 300), draw(host, 0, 400)]);
+    assert.deepEqual(await petro.guest.send("board:note", { color: 4, point: [800, 450], text: " План " }), ok);
+    await settle(board, olia.board, ivan.board, petro.board);
+    assert.equal(board.items.length, 5);
+    for (const peer of [olia, ivan, petro]) assert.deepEqual(peer.board.items, board.items);
+    assert.ok(board.items.every((item) => item.kind === "note" || item.points.length === 6));
+
+    // Пізній учасник і перезавантажена сторінка отримують увесь малюнок.
+    const late = await joinBoard(code, "Марта");
+    await late.guest.until(() => late.board.items.length === 5);
+    assert.deepEqual(late.board.items, board.items);
+
+    assert.deepEqual(await ivan.guest.send("board:undo", {}), ok);
+    assert.deepEqual(await host.send("board:undo", {}), ok);
+    await late.guest.until(() => late.board.items.length === 3);
+    assert.deepEqual(
+      late.board.items.map((item) => item.color),
+      [1, 3, 4],
+    );
+    assert.deepEqual(await ivan.guest.send("board:undo", {}), { ok: false, error: "nothing_to_undo" });
+
+    // Очистити може лише ведучий.
+    let answered = false;
+    olia.guest.socket.emit("board:clear", {}, () => (answered = true));
+    assert.deepEqual(await host.send("board:clear", {}), ok);
+    await late.guest.until(() => late.board.items.length === 0);
+    assert.equal(answered, false);
+  });
+
+  test("дошка: неправильні дані й зайві події відхиляються, а чужа кімната недоступна", async () => {
+    const { token, host, board, code } = await openBoard();
+    const { guest } = await joinBoard(code, "Оля");
+    const invalid = { ok: false, error: "invalid_data" };
+    for (const wrong of [
+      { color: 6, size: 0, points: [[0, 0]] },
+      { color: 0, size: 3, points: [[0, 0]] },
+      { color: 0, size: 0, points: [[1601, 0]] },
+      { color: 0, size: 0, points: [[0.5, 0]] },
+      { color: 0, size: 0, points: [] },
+      { color: 0, size: 0, points: [[0, 0]], author: "host" },
+    ]) {
+      assert.deepEqual(await guest.send("board:stroke_start", wrong), invalid);
+    }
+    assert.deepEqual(await guest.send("board:note", { color: 0, point: [0, 0], text: "a\nb" }), invalid);
+    assert.deepEqual(await guest.send("board:note", { color: 0, point: [0, 0], text: "x".repeat(101) }), invalid);
+
+    // Великий екран лише показує дошку, малювати з нього не можна.
+    const screen = await addScreen(token);
+    const screenBoard = watchBoard(screen.socket);
+    let screenAnswered = false;
+    screen.socket.emit("board:stroke_start", { color: 0, size: 0, points: [[0, 0]] }, () => (screenAnswered = true));
+    await host.send("board:note", { color: 0, point: [0, 0], text: "Від ведучого" });
+    await settle(board, screenBoard);
+    assert.equal(screenAnswered, false);
+    assert.deepEqual(screenBoard.items, board.items);
+
+    // Понад 40 подій за секунду сервер відкидає.
+    const replies = await Promise.all(Array.from({ length: 45 }, () => guest.send("board:undo", {})));
+    assert.ok(replies.some((reply) => reply.error === "too_many_events"));
+
+    // Інший власник не бачить чужої дошки й не малює на ній.
+    const stranger = connectHost(await addOwner());
+    const strangerBoard = watchBoard(stranger.socket);
+    assert.deepEqual(await stranger.send("board:clear", {}), { ok: false, error: "wrong_activity" });
+    assert.deepEqual(strangerBoard.items, []);
+    assert.equal(board.items.length, 1);
+  });
+
+  test("події дошки не діють у вікторині й голосуванні", async () => {
+    const wrong = { ok: false, error: "wrong_activity" };
+    const poll = await openPoll();
+    const voter = await joinPoll(poll.code, "Оля");
+    assert.deepEqual(await voter.guest.send("board:undo", {}), wrong);
+    assert.deepEqual(await poll.host.send("board:clear", {}), wrong);
+
+    const { code } = await openBoard();
+    const { guest } = await joinBoard(code, "Оля");
+    assert.deepEqual(await guest.send("poll:vote", { pollIndex: 0, option: 0 }), wrong);
+  });
+
+  async function openDrawing() {
+    const token = await addOwner();
+    const host = new Peer<HostDrawingState | null>(url, { token }, (data) => (data as { session: HostDrawingState | null }).session);
+    peers.push(host);
+    const board = watchBoard(host.socket);
+    assert.equal((await post("/sessions", { activity: "drawing", laps: 1 }, token)).statusCode, 201);
+    await host.until(({ state }) => state);
+    const { id, code } = host.state!;
+    const control = (command: string) => host.send("session:control", { sessionId: id, command });
+    return { token, host, board, id, code, control };
+  }
+
+  async function joinDrawing(code: string, name: string) {
+    const { participantKey } = (await post("/sessions/join", { code, name })).json();
+    const connect = () => {
+      const guest = new Peer<GuestDrawingState>(`${url}/guest`, { participantKey }, (state) => state as GuestDrawingState);
+      peers.push(guest);
+      return { guest, board: watchBoard(guest.socket) };
+    };
+    const first = connect();
+    await first.guest.until(({ state }) => state);
+    return { ...first, connect };
+  }
+
+  test("«Вгадай малюнок»: слово бачить лише той, хто малює, а бали потрапляють у базу", async () => {
+    const { token, host, board, id, code, control } = await openDrawing();
+    const olia = await joinDrawing(code, "Оля");
+    assert.deepEqual(await control("next"), { ok: false, error: "not_enough_players" });
+    const [ivan, petro] = await Promise.all([joinDrawing(code, "Іван"), joinDrawing(code, "Петро")]);
+    const screen = await addScreen(token);
+    const screenBoard = watchBoard(screen.socket);
+    await host.until(({ state }) => state?.participants.filter(({ online }) => online).length === 3);
+    assert.deepEqual(await control("next"), { ok: true });
+
+    // Малює Оля. Слово є лише в її стані.
+    await olia.guest.until(({ state }) => state?.round?.word);
+    const word = olia.guest.state!.round!.word!;
+    await ivan.guest.until(({ state }) => state?.phase === "drawing");
+    await screen.until(({ state }) => (state as ScreenDrawingState | null)?.phase === "drawing");
+    for (const seen of [host.state, ivan.guest.state, petro.guest.state, screen.state]) {
+      assert.equal(JSON.stringify(seen).includes(word), false);
+    }
+
+    // Малювати може лише Оля. Ведучий, Іван і нотатки — ні.
+    const ok = { ok: true };
+    const forbidden = { ok: false, error: "forbidden" };
+    assert.deepEqual(await olia.guest.send("board:stroke_start", { color: 1, size: 1, points: [[10, 10]] }), ok);
+    assert.deepEqual(await olia.guest.send("board:stroke_points", { points: [[20, 20]] }), ok);
+    assert.deepEqual(await olia.guest.send("board:stroke_end", {}), ok);
+    assert.deepEqual(await ivan.guest.send("board:stroke_start", { color: 1, size: 1, points: [[0, 0]] }), forbidden);
+    assert.deepEqual(await host.send("board:stroke_start", { color: 1, size: 1, points: [[0, 0]] }), forbidden);
+    assert.deepEqual(await olia.guest.send("board:note", { color: 0, point: [0, 0], text: word }), forbidden);
+    assert.deepEqual(await host.send("board:clear", {}), { ok: false, error: "wrong_activity" });
+    await settle(board, olia.board, ivan.board, petro.board, screenBoard);
+    for (const seen of [board, ivan.board, petro.board, screenBoard]) assert.equal(seen.items.length, 1);
+
+    // Пізніше перезавантаження бачить малюнок.
+    const reloaded = petro.connect();
+    await reloaded.guest.until(() => reloaded.board.items.length === 1);
+
+    assert.deepEqual(await ivan.guest.send("drawing:guess", { roundIndex: 0, text: "не те" }), {
+      ok: false,
+      error: "wrong_guess",
+    });
+    assert.deepEqual(await ivan.guest.send("drawing:guess", { roundIndex: 0, text: word.toUpperCase() }), ok);
+    assert.deepEqual(await petro.guest.send("drawing:guess", { roundIndex: 0, text: word }), ok);
+    // Вгадали всі, тому слово відкривається для всіх.
+    await host.until(({ state }) => state?.phase === "reveal");
+    assert.equal(host.state!.round!.word, word);
+    await ivan.guest.until(({ state }) => state?.round?.word === word);
+
+    // Наступний раунд починається з чистої дошки.
+    assert.deepEqual(await control("next"), ok);
+    await ivan.guest.until(({ state }) => state?.round?.isDrawer);
+    await settle(board, ivan.board);
+    assert.equal(ivan.board.items.length, 0);
+
+    await control("reveal");
+    const result = (await get(`/sessions/${id}/drawing`, token)).json();
+    assert.deepEqual(result.rounds, [
+      { drawer: "Оля", word, guessedCount: 2 },
+      { drawer: "Іван", word: result.rounds[1].word, guessedCount: 0 },
+    ]);
+    // Хто вгадав швидко, отримав майже 100, а Оля — по 25 за кожного, хто вгадав.
+    const scores = Object.fromEntries(result.participants.map(({ name, score }: { name: string; score: number }) => [name, score]));
+    assert.equal(scores["Оля"], 50);
+    assert.ok(scores["Іван"] >= 99 && scores["Петро"] >= 99);
+    assert.equal(result.participants.at(-1).name, "Оля");
+    const [item] = (await get("/sessions", token)).json().sessions;
+    assert.deepEqual([item.id, item.activity, item.name], [id, "drawing", "Вгадай малюнок"]);
+    // Чужий власник результатів не бачить.
+    assert.equal((await get(`/sessions/${id}/drawing`, await addOwner())).statusCode, 404);
+    assert.equal((await get(`/sessions/${id}/summary`, token)).statusCode, 404);
+  });
+
+  test("здогадки приймаються лише в грі й лише з правильними даними", async () => {
+    const wrong = { ok: false, error: "wrong_activity" };
+    const { code } = await openBoard();
+    const { guest } = await joinBoard(code, "Оля");
+    assert.deepEqual(await guest.send("drawing:guess", { roundIndex: 0, text: "кіт" }), wrong);
+
+    const game = await openDrawing();
+    const player = await joinDrawing(game.code, "Оля");
+    const invalid = { ok: false, error: "invalid_data" };
+    assert.deepEqual(await player.guest.send("drawing:guess", { roundIndex: 0, text: " " }), invalid);
+    assert.deepEqual(await player.guest.send("drawing:guess", { roundIndex: 0, text: "x".repeat(41) }), invalid);
+    assert.deepEqual(await player.guest.send("drawing:guess", { roundIndex: 0, text: "кіт" }), {
+      ok: false,
+      error: "question_closed",
+    });
+    assert.deepEqual(await player.guest.send("quiz:answer", { questionIndex: 0, option: 0 }), wrong);
+    assert.equal((await post("/sessions", { activity: "drawing", laps: 3 }, game.token)).statusCode, 400);
+  });
+
   test("CSV показує відповіді та однакові місця", () => {
     const csv = createCsv({
       id: "",
@@ -385,7 +731,7 @@ describe("кімната наживо", { skip }, () => {
     assert.equal(replies.at(-1)?.statusCode, 429);
   });
 
-  test("браузер може підключитися лише до /guest і лише з нашої сторінки", async () => {
+  test("браузер підключається лише зі сторінки нашого сервера", async () => {
     const { token, code } = await openRoom();
     const { key } = await join(code, "Оля");
     const page = connectGuest(key, { Origin: url });
@@ -393,10 +739,14 @@ describe("кімната наживо", { skip }, () => {
 
     const foreign = connectGuest(key, { Origin: "https://evil.example" });
     await foreign.until(({ error }) => error);
-    // Навіть із правильним токеном основний канал браузеру недоступний.
-    const remote = new Peer(url, { token }, () => undefined, { Origin: url });
+    // Застосунок для браузера з нашого сервера працює як пульт.
+    const remote = new Peer(url, { token }, (data) => data, { Origin: url });
     peers.push(remote);
-    await remote.until(({ error }) => error === "unauthorized");
+    await remote.until(({ state }) => state);
+    // Той самий токен із чужого сайту не діє.
+    const stolen = new Peer(url, { token }, () => undefined, { Origin: "https://evil.example" });
+    peers.push(stolen);
+    await stolen.until(({ error }) => error);
   });
 
   test("ключ після закриття кімнати не діє", async () => {

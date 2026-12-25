@@ -1,12 +1,13 @@
 <script lang="ts">
-  import type { GuestState } from "@kimnata/shared/sessions";
+  import type { GuestQuizState } from "@kimnata/shared/sessions";
+  import { optionColors } from "./colors.ts";
   import Ranking from "./Ranking.svelte";
   import type { Room } from "./room.svelte.ts";
 
   interface Props {
     room: Room;
-    data: GuestState;
-    question: NonNullable<GuestState["question"]>;
+    data: GuestQuizState;
+    question: NonNullable<GuestQuizState["question"]>;
   }
 
   let { room, data, question }: Props = $props();
@@ -33,8 +34,6 @@
     await room.answer(question.index, option);
     sending = null;
   }
-
-  const colors = ["--coral", "--yellow", "--blue", "--lilac", "--cream", "--peach"];
 </script>
 
 <main>
@@ -50,7 +49,7 @@
     {#each question.options as option, index (index)}
       {@const isCorrect = question.result?.correctOption === index}
       <button
-        style:background="var({colors[index]})"
+        style:background="var({optionColors[index]})"
         class:faded={question.result ? !isCorrect && selected !== index : selected !== null && selected !== index}
         class:selected={selected === index}
         aria-pressed={selected === index}
@@ -106,28 +105,6 @@
     font-size: 1.375rem;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
-  }
-
-  .options {
-    display: grid;
-    gap: 0.75rem;
-  }
-
-  .options button {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 1rem;
-    text-align: left;
-    overflow-wrap: anywhere;
-  }
-
-  .options .faded {
-    opacity: 0.5;
-  }
-
-  .options .selected {
-    outline: 4px solid white;
   }
 
   [role="status"] {

@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kimnata/board.dart';
 import 'package:kimnata/qr_code.dart';
 import 'package:kimnata/screen_room.dart';
 import 'package:kimnata/screens/big_screen_view.dart';
@@ -11,6 +12,7 @@ Map<String, Object?> screen(
   Map<String, Object?>? question,
   List<Object> top = const [],
 }) => {
+  'activity': 'quiz',
   'code': '012345',
   'quizName': 'Розминка',
   'phase': phase,
@@ -46,6 +48,7 @@ void main() {
         home: BigScreenView(
           room: ScreenRoom.tryParse(json)!,
           serverUrl: serverUrl,
+          board: Board(),
         ),
       ),
     );

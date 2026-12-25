@@ -5,6 +5,8 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 
 import 'hosted_room.dart';
+import 'local_cache.dart';
+import 'poll.dart';
 import 'quiz.dart';
 import 'session_summary.dart';
 import 'template.dart';
@@ -31,15 +33,26 @@ typedef ClaimedDevice = ({String id, String key});
 
 /// HTTP-запити до сервера. Опис: docs/PROTOCOL.md.
 class ApiClient {
-  ApiClient([http.Client? client]) : _client = client ?? http.Client();
+  ApiClient([http.Client? client, this.cache = const NoCache()])
+    : _client = client ?? http.Client();
 
   final http.Client _client;
+
+  /// Копія списків на випадок, коли сервер недоступний.
+  final LocalCache cache;
 
   Future<LoginResult> register(String url, String email, String password) =>
       _enter('$url/auth/register', email, password);
 
   Future<LoginResult> login(String url, String email, String password) =>
       _enter('$url/auth/login', email, password);
+
+  /// Перевіряє, що за адресою справді відповідає наш сервер.
+  Future<void> checkServer(String url) async {
+    final reply = await _send('GET', '$url/health');
+    if (reply case {'status': 'ok'}) return;
+    throw const ApiException('server_unavailable');
+  }
 
   /// Перевіряє, що токен ще діє. Інакше кидає ApiException('unauthorized').
   Future<void> checkToken(String url, String token) =>
@@ -108,11 +121,21 @@ class ApiClient {
 
   Future<List<Template>> listTemplates(String url, String token) async {
     final reply = await _send('GET', '$url/templates', token: token);
-    if (reply case {'templates': final List<Object?> items}) {
-      return [for (final item in items) ?Template.tryParse(item)];
-    }
-    throw const ApiException('internal_error');
+    final templates = _parseTemplates(reply);
+    if (templates == null) throw const ApiException('internal_error');
+    cache.write('templates', jsonEncode(reply));
+    return templates;
   }
+
+  /// Остання завантажена копія або null, якщо її немає.
+  List<Template>? cachedTemplates() => _parseTemplates(_readCache('templates'));
+
+  List<Template>? _parseTemplates(Object? reply) => switch (reply) {
+    {'templates': final List<Object?> items} => [
+      for (final item in items) ?Template.tryParse(item),
+    ],
+    _ => null,
+  };
 
   /// Створює шаблон, а якщо він уже має номер, замінює.
   Future<void> saveTemplate(String url, String token, Template template) {
@@ -162,11 +185,21 @@ class ApiClient {
 
   Future<List<Quiz>> listQuizzes(String url, String token) async {
     final reply = await _send('GET', '$url/quizzes', token: token);
-    if (reply case {'quizzes': final List<Object?> items}) {
-      return [for (final item in items) ?Quiz.tryParse(item)];
-    }
-    throw const ApiException('internal_error');
+    final quizzes = _parseQuizzes(reply);
+    if (quizzes == null) throw const ApiException('internal_error');
+    cache.write('quizzes', jsonEncode(reply));
+    return quizzes;
   }
+
+  /// Остання завантажена копія або null, якщо її немає.
+  List<Quiz>? cachedQuizzes() => _parseQuizzes(_readCache('quizzes'));
+
+  List<Quiz>? _parseQuizzes(Object? reply) => switch (reply) {
+    {'quizzes': final List<Object?> items} => [
+      for (final item in items) ?Quiz.tryParse(item),
+    ],
+    _ => null,
+  };
 
   /// Створює вікторину, а якщо вона вже має номер, замінює.
   Future<void> saveQuiz(String url, String token, Quiz quiz) {
@@ -196,6 +229,7 @@ class ApiClient {
     '$url/sessions',
     token: token,
     body: {
+      'activity': 'quiz',
       'quizId': quizId,
       'questionCount': settings.questionCount,
       'secondsPerQuestion': settings.secondsPerQuestion,
@@ -205,7 +239,21 @@ class ApiClient {
     },
   );
 
-  /// Зіграні вікторини, найновіші перші.
+  /// Відкриває голосування ('poll'), дошку ('board') чи «Вгадай малюнок».
+  /// [laps]: лише для «Вгадай малюнок», скільки разів малює кожен.
+  Future<void> openSimpleSession(
+    String url,
+    String token,
+    String activity, {
+    int? laps,
+  }) => _send(
+    'POST',
+    '$url/sessions',
+    token: token,
+    body: {'activity': activity, 'laps': ?laps},
+  );
+
+  /// Минулі вікторини й голосування, найновіші перші.
   Future<List<PastSession>> listSessions(String url, String token) async {
     final reply = await _send('GET', '$url/sessions', token: token);
     if (reply case {'sessions': final List<Object?> items}) {
@@ -225,6 +273,36 @@ class ApiClient {
       token: token,
     );
     return SessionSummary.tryParse(reply) ??
+        (throw const ApiException('internal_error'));
+  }
+
+  Future<List<Poll>> loadPolls(
+    String url,
+    String token,
+    String sessionId,
+  ) async {
+    final reply = await _send(
+      'GET',
+      '$url/sessions/$sessionId/polls',
+      token: token,
+    );
+    if (reply case {'polls': final List<Object?> items}) {
+      return [for (final item in items) ?Poll.tryParse(item)];
+    }
+    throw const ApiException('internal_error');
+  }
+
+  Future<DrawingResult> loadDrawingResult(
+    String url,
+    String token,
+    String sessionId,
+  ) async {
+    final reply = await _send(
+      'GET',
+      '$url/sessions/$sessionId/drawing',
+      token: token,
+    );
+    return parseDrawingResult(reply) ??
         (throw const ApiException('internal_error'));
   }
 
@@ -306,6 +384,15 @@ class ApiClient {
       {'error': final String code} => code,
       _ => 'internal_error',
     });
+  }
+
+  Object? _readCache(String name) {
+    final json = cache.read(name);
+    try {
+      return json == null ? null : jsonDecode(json);
+    } on FormatException {
+      return null;
+    }
   }
 
   Object? _decode(http.Response response) {

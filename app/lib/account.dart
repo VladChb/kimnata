@@ -50,6 +50,26 @@ class Account extends ChangeNotifier {
     String password,
   ) async => _open(serverUrl, await _api.register(serverUrl, email, password));
 
+  /// Той самий сервер отримав нову адресу. Вхід лишається чинним,
+  /// бо токен зберігається в базі сервера й від адреси не залежить.
+  Future<void> changeServer(String serverUrl) async {
+    try {
+      await _store.write('serverUrl', serverUrl);
+    } on PlatformException {
+      throw const ApiException('storage_failed');
+    }
+    lastServerUrl = serverUrl;
+    final current = session;
+    if (current != null) {
+      session = (
+        serverUrl: serverUrl,
+        token: current.token,
+        email: current.email,
+      );
+    }
+    notifyListeners();
+  }
+
   Future<void> logout() async {
     final current = session;
     if (current == null) return;
@@ -71,6 +91,7 @@ class Account extends ChangeNotifier {
     } on PlatformException {
       throw const ApiException('storage_failed');
     }
+    _api.cache.clear();
     lastServerUrl = serverUrl;
     session = (serverUrl: serverUrl, token: result.token, email: result.email);
     notifyListeners();
@@ -90,6 +111,7 @@ class Account extends ChangeNotifier {
   }
 
   Future<void> _forget() async {
+    _api.cache.clear();
     try {
       await _store.delete('token');
       await _store.delete('email');

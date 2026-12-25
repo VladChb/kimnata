@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:kimnata/api_client.dart';
+import 'package:kimnata/local_cache.dart';
 import 'package:kimnata/secret_store.dart';
 
 /// Зберігає дані в пам'яті замість системного сховища.
@@ -36,8 +37,23 @@ class FakeSecretStore implements SecretStore {
   }
 }
 
+/// Кеш у пам'яті замість файлу SQLite.
+class FakeCache implements LocalCache {
+  final values = <String, String>{};
+
+  @override
+  String? read(String name) => values[name];
+
+  @override
+  void write(String name, String json) => values[name] = json;
+
+  @override
+  void clear() => values.clear();
+}
+
 /// Відповідає замість сервера й запам'ятовує запити.
 class FakeServer {
+  final cache = FakeCache();
   final requests = <http.Request>[];
   http.Response Function(http.Request request) reply = (_) => json(200, {
     'token': 'secret-token',
@@ -49,6 +65,7 @@ class FakeServer {
       requests.add(request);
       return reply(request);
     }),
+    cache,
   );
 
   static http.Response json(int status, Object body) =>

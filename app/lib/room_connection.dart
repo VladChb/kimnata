@@ -1,9 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show Offset;
 import 'package:socket_io_client/socket_io_client.dart' as io;
 import 'package:uuid/uuid.dart';
 
+import 'board.dart';
 import 'command_guard.dart';
 import 'device_action.dart';
 import 'error_text.dart';
@@ -97,6 +99,10 @@ class RoomConnection extends ChangeNotifier {
   /// Працює на пристрої: відкрита кімната власника або null.
   ScreenRoom? screenRoom;
 
+  /// Малюнок спільної дошки. Має власне сповіщення, тому кожна лінія
+  /// перемальовує лише полотно, а не весь екран.
+  final board = Board();
+
   /// Працює на пристрої: замість віджета показуємо великий екран кімнати.
   bool isRoomShown = false;
 
@@ -154,17 +160,25 @@ class RoomConnection extends ChangeNotifier {
     _socket.on('session:state', (Object? data) {
       if (data case {'session': final Object? session}) {
         hostedRoom = HostedRoom.tryParse(session);
+        if (hostedRoom is! HostedBoard && hostedRoom is! HostedDrawing) {
+          board.clear();
+        }
         _update(message);
       }
     });
     _socket.on('session:screen', (Object? data) {
       if (data case {'session': final Object? session}) {
         screenRoom = ScreenRoom.tryParse(session);
+        if (screenRoom is! ScreenBoard && screenRoom is! ScreenDrawing) {
+          board.clear();
+        }
         // Кімнату закрили, тому показувати більше нічого.
         if (screenRoom == null && isRoomShown) hideWidget();
         _update(message);
       }
     });
+    _socket.on('board:snapshot', board.replace);
+    _socket.on('board:change', board.apply);
     _socket.on('template:progress', _onRun);
     _socket.on('template:finished', _onRun);
     _socket.connect();
@@ -202,6 +216,54 @@ class RoomConnection extends ChangeNotifier {
       'command': command.name,
     });
   }
+
+  /// Починає голосування. Повертає null у разі успіху або код помилки.
+  Future<String?> startPoll(
+    String id,
+    String text,
+    List<String> options,
+  ) async {
+    if (!isOnline) return 'server_unavailable';
+    return _request('poll:start', {
+      'sessionId': id,
+      'text': text,
+      'options': options,
+    });
+  }
+
+  /// Події дошки. Повертають null у разі успіху або код помилки.
+  /// Лінію надсилаємо, не чекаючи відповіді: Socket.IO зберігає порядок.
+  Future<String?> startStroke(int color, int size, Offset point) =>
+      _sendBoard('board:stroke_start', {
+        'color': color,
+        'size': size,
+        'points': [_point(point)],
+      });
+
+  Future<String?> addStrokePoints(List<Offset> points) =>
+      _sendBoard('board:stroke_points', {
+        'points': [for (final point in points) _point(point)],
+      });
+
+  void endStroke() => _sendBoard('board:stroke_end', {});
+
+  Future<String?> addNote(int color, Offset point, String text) => _sendBoard(
+    'board:note',
+    {'color': color, 'point': _point(point), 'text': text},
+  );
+
+  /// Прибирає останню дію ведучого, а не учасників.
+  Future<String?> undoBoard() => _sendBoard('board:undo', {});
+
+  Future<String?> clearBoard() => _sendBoard('board:clear', {});
+
+  Future<String?> _sendBoard(String event, Map<String, Object> data) async {
+    // Без з'єднання пакет надіслав би частини пізніше, коли вони вже зайві.
+    if (!isOnline) return 'server_unavailable';
+    return _request(event, data);
+  }
+
+  static List<int> _point(Offset point) => [point.dx.round(), point.dy.round()];
 
   void _onRun(Object? data) {
     final run = TemplateRun.tryParse(data);
@@ -479,6 +541,7 @@ class RoomConnection extends ChangeNotifier {
     launchItems?.removeListener(_reportItems);
     if (isScreenBusy) systemController?.showScreen(false);
     _socket.dispose();
+    board.dispose();
     super.dispose();
   }
 }

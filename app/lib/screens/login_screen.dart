@@ -1,10 +1,9 @@
-import 'dart:io';
-
 import 'package:material_ui/material_ui.dart';
 
 import '../account.dart';
 import '../api_client.dart';
 import '../error_text.dart';
+import '../platform.dart';
 import '../server_url.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -21,7 +20,8 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   late final _address = TextEditingController(
-    text: widget.account.lastServerUrl ?? 'http://192.168.0.229:3000',
+    // У браузері сервер — це сама сторінка, тому адресу підставляємо.
+    text: pageServerUrl ?? widget.account.lastServerUrl,
   );
   final _email = TextEditingController();
   final _password = TextEditingController();
@@ -85,7 +85,10 @@ class _LoginScreenState extends State<LoginScreen> {
               controller: _address,
               keyboardType: TextInputType.url,
               autocorrect: false,
-              decoration: const InputDecoration(labelText: 'Адреса сервера'),
+              decoration: const InputDecoration(
+                labelText: 'Адреса сервера',
+                hintText: serverUrlExample,
+              ),
             ),
             const SizedBox(height: 16),
             TextField(
@@ -115,7 +118,7 @@ class _LoginScreenState extends State<LoginScreen> {
               TextButton(
                 onPressed: _isBusy ? null : widget.onOpenThisPc,
                 child: Text(
-                  Platform.isAndroid
+                  isScreenDevice
                       ? 'Зробити екраном без входу'
                       : 'Підключити цей ПК без входу',
                 ),

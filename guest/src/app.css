@@ -1,3 +1,12 @@
+/* Той самий файл, що й у застосунку. Vite копіює його у збірку. */
+@font-face {
+  font-family: Rubik;
+  src: url("../../app/fonts/Rubik.ttf") format("truetype");
+  font-weight: 300 900;
+  /* Доки шрифт завантажується, текст видно системним. */
+  font-display: swap;
+}
+
 /* Кольори дизайну «Жива кімната». */
 :root {
   --purple: #4a2f6e;
@@ -85,4 +94,27 @@ input {
 :focus-visible {
   outline: 3px solid white;
   outline-offset: 3px;
+}
+
+/* Варіанти у вікторині та голосуванні. */
+.options {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.options button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.options .faded {
+  opacity: 0.5;
+}
+
+.options .selected {
+  outline: 4px solid white;
 }

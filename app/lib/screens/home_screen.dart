@@ -1,17 +1,18 @@
-import 'dart:io';
-
 import 'package:material_ui/material_ui.dart';
 
 import '../account.dart';
 import '../api_client.dart';
 import '../error_text.dart';
+import '../platform.dart';
 import '../room_connection.dart';
 import '../template.dart';
+import 'activities_screen.dart';
 import 'add_device_screen.dart';
 import 'host_screen.dart';
 import 'quizzes_screen.dart';
 import 'remote_screen.dart';
 import 'room_view.dart';
+import 'server_address_dialog.dart';
 import 'template_run_screen.dart';
 import 'templates_screen.dart';
 import 'this_pc_screen.dart';
@@ -28,6 +29,7 @@ class HomeScreen extends StatefulWidget {
     required this.api,
     required this.session,
     required this.onLogout,
+    required this.onChangeServer,
     this.onOpenThisPc,
     this.connect = connectRemote,
   });
@@ -35,6 +37,7 @@ class HomeScreen extends StatefulWidget {
   final ApiClient api;
   final Session session;
   final VoidCallback onLogout;
+  final Future<void> Function(String serverUrl) onChangeServer;
 
   /// null, якщо ця платформа не може бути пристроєм.
   final VoidCallback? onOpenThisPc;
@@ -76,6 +79,10 @@ class _HomeScreenState extends State<HomeScreen> {
       templates = await widget.api.listTemplates(serverUrl, token);
     } on ApiException catch (exception) {
       error = 'Шаблони: ${errorText(exception.code)}';
+      if (exception.code == 'server_unavailable' && templates.isEmpty) {
+        templates = widget.api.cachedTemplates() ?? [];
+        if (templates.isNotEmpty) error = '$error\n$savedCopyNote';
+      }
     }
     if (!mounted) return;
     setState(() {
@@ -152,6 +159,17 @@ class _HomeScreenState extends State<HomeScreen> {
             : 'Пристрої онлайн: ${online.length} з ${_connection.pcs.length}',
         textAlign: TextAlign.center,
       ),
+      if (!_connection.isOnline) ...[
+        Text(_connection.serverUrl, textAlign: TextAlign.center),
+        OutlinedButton(
+          onPressed: () => showServerAddressDialog(
+            context,
+            current: _connection.serverUrl,
+            onChange: widget.onChangeServer,
+          ),
+          child: const Text('Змінити адресу сервера'),
+        ),
+      ],
       if (_templates.isNotEmpty) _buildTemplates(),
       if (selected != null)
         FilledButton.icon(
@@ -204,11 +222,10 @@ class _HomeScreenState extends State<HomeScreen> {
     else
       FilledButton(
         onPressed: () => _open(
-          QuizzesScreen(
+          ActivitiesScreen(
             api: widget.api,
             session: widget.session,
             connection: _connection,
-            isForGuests: true,
           ),
         ),
         child: const Text('Покликати гостей'),
@@ -248,7 +265,7 @@ class _HomeScreenState extends State<HomeScreen> {
         AddDeviceScreen(
           api: widget.api,
           session: widget.session,
-          canScan: Platform.isAndroid,
+          canScan: isAndroid,
         ),
       ),
       child: const Text('Додати пристрій'),

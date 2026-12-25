@@ -1,3 +1,5 @@
+const serverUrlExample = 'http://192.168.0.10:3000';
+
 const serverUrlHint =
     'Адреса має вигляд http://192.168.0.10:3000. '
     'Для сервера в інтернеті потрібен https://';

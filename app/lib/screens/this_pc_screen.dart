@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -7,17 +5,19 @@ import '../android_system_controller.dart';
 import '../device_pairing.dart';
 import '../error_text.dart';
 import '../launch_items.dart';
+import '../platform.dart';
 import '../qr_code.dart';
 import '../room_connection.dart';
 import '../server_url.dart';
 import '../system_controller.dart';
 import 'big_screen_view.dart';
 import 'launch_items_view.dart';
+import 'server_address_dialog.dart';
 import 'widget_view.dart';
 
 /// Телефон і планшет також можуть бути пристроєм: вони показують віджети.
 String get thisDeviceLabel =>
-    Platform.isAndroid ? 'Цей пристрій як екран' : 'Цей ПК';
+    isScreenDevice ? 'Цей пристрій як екран' : 'Цей ПК';
 
 /// Підключає цей ПК за кодом, а потім виконує команди з пульта.
 class ThisPcScreen extends StatefulWidget {
@@ -27,6 +27,7 @@ class ThisPcScreen extends StatefulWidget {
     required this.systemController,
     required this.launchItems,
     required this.onClose,
+    required this.onChangeServer,
     this.lastServerUrl,
   });
 
@@ -34,6 +35,7 @@ class ThisPcScreen extends StatefulWidget {
   final SystemController systemController;
   final LaunchItems launchItems;
   final VoidCallback onClose;
+  final Future<void> Function(String serverUrl) onChangeServer;
   final String? lastServerUrl;
 
   @override
@@ -44,13 +46,11 @@ class _ThisPcScreenState extends State<ThisPcScreen> {
   late final _address = TextEditingController(
     text:
         widget.pairing.device?.serverUrl ??
-        widget.lastServerUrl ??
-        'http://192.168.0.229:3000',
+        pageServerUrl ??
+        widget.lastServerUrl,
   );
   late final _name = TextEditingController(
-    text:
-        widget.pairing.device?.name ??
-        (Platform.isAndroid ? 'Телефон' : Platform.localHostname),
+    text: widget.pairing.device?.name ?? defaultDeviceName,
   );
   RoomConnection? _connection;
   String? _problem;
@@ -60,7 +60,7 @@ class _ThisPcScreenState extends State<ThisPcScreen> {
     super.initState();
     widget.pairing.addListener(_onPairingChanged);
     _syncConnection();
-    if (Platform.isAndroid) AndroidSystemController.keepOn(true);
+    if (isAndroid) AndroidSystemController.keepOn(true);
   }
 
   void _onPairingChanged() => setState(_syncConnection);
@@ -68,6 +68,11 @@ class _ThisPcScreenState extends State<ThisPcScreen> {
   /// Підключений ПК одразу чекає на команди.
   void _syncConnection() {
     final device = widget.pairing.device;
+    // Адресу змінили, тому старе з'єднання вже не потрібне.
+    if (_connection != null && _connection?.serverUrl != device?.serverUrl) {
+      _connection?.dispose();
+      _connection = null;
+    }
     if (device == null) {
       _connection?.dispose();
       _connection = null;
@@ -79,6 +84,7 @@ class _ThisPcScreenState extends State<ThisPcScreen> {
         launchItems: widget.launchItems,
         onNameChanged: widget.pairing.updateName,
       )..connect();
+      _address.text = device.serverUrl;
     }
   }
 
@@ -94,8 +100,7 @@ class _ThisPcScreenState extends State<ThisPcScreen> {
     });
     if (serverUrl == null || _problem != null) return;
 
-    // Назви платформ у Dart і на сервері однакові: windows, linux.
-    await widget.pairing.start(serverUrl, name, Platform.operatingSystem);
+    await widget.pairing.start(serverUrl, name, platformName);
   }
 
   void _close() {
@@ -105,7 +110,7 @@ class _ThisPcScreenState extends State<ThisPcScreen> {
 
   @override
   void dispose() {
-    if (Platform.isAndroid) AndroidSystemController.keepOn(false);
+    if (isAndroid) AndroidSystemController.keepOn(false);
     widget.pairing.removeListener(_onPairingChanged);
     _connection?.dispose();
     _address.dispose();
@@ -156,6 +161,7 @@ class _ThisPcScreenState extends State<ThisPcScreen> {
           (_, final room?) => BigScreenView(
             room: room,
             serverUrl: connection.serverUrl,
+            board: connection.board,
           ),
           _ => const SizedBox(),
         },
@@ -200,15 +206,16 @@ class _ThisPcScreenState extends State<ThisPcScreen> {
       controller: _address,
       keyboardType: TextInputType.url,
       autocorrect: false,
-      decoration: const InputDecoration(labelText: 'Адреса сервера'),
+      decoration: const InputDecoration(
+        labelText: 'Адреса сервера',
+        hintText: serverUrlExample,
+      ),
     ),
     const SizedBox(height: 16),
     TextField(
       controller: _name,
       decoration: InputDecoration(
-        labelText: Platform.isAndroid
-            ? 'Назва цього пристрою'
-            : 'Назва цього ПК',
+        labelText: isScreenDevice ? 'Назва цього пристрою' : 'Назва цього ПК',
       ),
     ),
     const SizedBox(height: 24),
@@ -254,8 +261,21 @@ class _ThisPcScreenState extends State<ThisPcScreen> {
     ),
     const SizedBox(height: 16),
     Text(connection.message, textAlign: TextAlign.center),
+    if (!connection.isOnline) ...[
+      const SizedBox(height: 8),
+      Text(connection.serverUrl, textAlign: TextAlign.center),
+      const SizedBox(height: 16),
+      OutlinedButton(
+        onPressed: () => showServerAddressDialog(
+          context,
+          current: connection.serverUrl,
+          onChange: widget.onChangeServer,
+        ),
+        child: const Text('Змінити адресу сервера'),
+      ),
+    ],
     const SizedBox(height: 24),
-    if (Platform.isAndroid)
+    if (isScreenDevice)
       const Padding(
         padding: EdgeInsets.only(bottom: 24),
         child: Text(
@@ -264,11 +284,13 @@ class _ThisPcScreenState extends State<ThisPcScreen> {
           textAlign: TextAlign.center,
         ),
       ),
-    LaunchItemsView(
-      launchItems: widget.launchItems,
-      photosOnly: Platform.isAndroid,
-      pick: Platform.isAndroid ? pickPhotoPath : pickLaunchPath,
-    ),
+    // Браузер не має доступу до файлів, тому списку там немає.
+    if (!isWeb)
+      LaunchItemsView(
+        launchItems: widget.launchItems,
+        photosOnly: isAndroid,
+        pick: isAndroid ? pickPhotoPath : pickLaunchPath,
+      ),
     const SizedBox(height: 48),
     OutlinedButton(
       onPressed: widget.pairing.forget,

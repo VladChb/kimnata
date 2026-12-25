@@ -1,8 +1,8 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../platform.dart';
 import '../screen_widget.dart';
 
 /// Час годинника, наприклад «09:05».
@@ -111,11 +111,7 @@ class _WidgetViewState extends State<WidgetView> {
     );
     final path = widget.photoPath;
     if (path == null) return problem;
-    return Image.file(
-      File(path),
-      fit: BoxFit.contain,
-      errorBuilder: (_, _, _) => problem,
-    );
+    return photoImage(path, problem);
   }
 }
 

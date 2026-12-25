@@ -11,6 +11,19 @@ enum QuizCategory {
   final String label;
 }
 
+/// Спільна перевірка питання вікторини й голосування.
+/// Повертає null, якщо все гаразд, або підказку.
+String? findQuestionProblem(String text, List<String> options) {
+  final unique = {for (final option in options) option.toLowerCase()};
+  return text.isEmpty
+      ? 'Напишіть питання'
+      : options.length < QuizQuestion.minOptions
+      ? 'Потрібно щонайменше 2 варіанти'
+      : unique.length < options.length
+      ? 'Варіанти не мають повторюватися'
+      : null;
+}
+
 class QuizQuestion {
   const QuizQuestion({
     required this.text,

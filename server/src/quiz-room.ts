@@ -1,17 +1,18 @@
-import { randomInt } from "node:crypto";
 import type { QuizInput } from "@kimnata/shared/quizzes";
 import type {
   ControlCommand,
-  GuestState,
-  HostState,
+  GuestQuizState,
+  HostQuizState,
   Mistake,
-  OpenSessionInput,
+  OpenQuizInput,
   Phase,
   Ranked,
-  ScreenState,
+  ScreenQuizState,
   SessionReply,
-  TimerState,
 } from "@kimnata/shared/sessions";
+import { rankByScore, Room, type Participant, type RoomChanged, type RoomInfo } from "./room.ts";
+import { RoundTimer } from "./round-timer.ts";
+import { shuffle } from "./shuffle.ts";
 
 type Question = QuizInput["questions"][number];
 
@@ -22,12 +23,8 @@ interface Answer {
   points: number;
 }
 
-interface Participant {
-  id: string;
-  name: string;
+interface Player extends Participant {
   score: number;
-  // Скільки вкладок відкрито. 0 означає, що учасник офлайн.
-  connections: number;
   // Ключ: номер питання.
   answers: Map<number, Answer>;
 }
@@ -37,41 +34,26 @@ export interface SavedAnswer extends Answer {
   score: number;
 }
 
-export interface RoomInfo {
-  id: string;
-  code: string;
-  userId: string;
+export interface QuizInfo extends RoomInfo {
   quizName: string;
   secondsPerQuestion: number;
   showNames: boolean;
 }
 
-interface RoomEvents {
-  // participantId: стан змінився лише в нього, інші учасники нового не побачать.
-  changed(participantId?: string): void;
+interface QuizEvents {
+  changed: RoomChanged;
   // Питання завершено, відповіді можна записувати.
   revealed(questionIndex: number, answers: SavedAnswer[]): void;
 }
 
 const EXTRA_MS = 15_000;
 const TOP_SIZE = 5;
-export const MAX_PARTICIPANTS = 100;
 const MAX_POINTS = 1000;
 
 // Правильна відповідь дає від 1000 балів (одразу) до 500 (в останню мить).
 export function countPoints(isCorrect: boolean, elapsedMs: number, limitMs: number): number {
   if (!isCorrect) return 0;
   return Math.round(MAX_POINTS * (1 - Math.min(elapsedMs / limitMs, 1) / 2));
-}
-
-// Тасування Фішера — Єйтса: усі порядки однаково ймовірні.
-function shuffle<T>(items: readonly T[]): T[] {
-  const result = [...items];
-  for (let i = result.length - 1; i > 0; i--) {
-    const j = randomInt(i + 1);
-    [result[i], result[j]] = [result[j]!, result[i]!];
-  }
-  return result;
 }
 
 function shuffleOptions(question: Question): Question {
@@ -84,68 +66,43 @@ function shuffleOptions(question: Question): Question {
 }
 
 // Готує питання для гри. Оригінал вікторини не змінюється.
-export function prepareQuestions(questions: Question[], input: OpenSessionInput): Question[] {
+export function prepareQuestions(questions: Question[], input: Omit<OpenQuizInput, "activity">): Question[] {
   const ordered = input.shuffleQuestions ? shuffle(questions) : questions;
   const selected = ordered.slice(0, input.questionCount);
   return input.shuffleOptions ? selected.map(shuffleOptions) : selected;
 }
 
 // Правила вікторини без мережі й бази, тому їх легко перевірити тестами.
-export class QuizRoom {
-  readonly info: RoomInfo;
+export class QuizRoom extends Room<Player> {
+  readonly info: QuizInfo;
   readonly questions: Question[];
   phase: Phase = "lobby";
-  readonly #participants = new Map<string, Participant>();
-  readonly #events: RoomEvents;
-  readonly #now: () => number;
+  readonly #revealed: QuizEvents["revealed"];
+  readonly #timer: RoundTimer;
   #index = -1;
-  #timer: NodeJS.Timeout | undefined;
-  #limitMs = 0;
-  // Час питання рахуємо частинами, бо пауза його зупиняє.
-  #elapsedMs = 0;
-  // Коли таймер пішов востаннє. null під час паузи.
-  #runningSince: number | null = null;
 
-  // performance.now() не змінюється, якщо на сервері переведуть годинник.
-  constructor(info: RoomInfo, questions: Question[], events: RoomEvents, now = () => performance.now()) {
+  constructor(info: QuizInfo, questions: Question[], events: QuizEvents, now = () => performance.now()) {
+    super(events.changed);
     this.info = info;
     this.questions = questions;
-    this.#events = events;
-    this.#now = now;
+    this.#revealed = events.revealed;
+    this.#timer = new RoundTimer(() => this.#reveal(), now);
   }
 
   get #question(): Question | undefined {
     return this.questions[this.#index];
   }
 
-  get isFull(): boolean {
-    return this.#participants.size >= MAX_PARTICIPANTS;
+  get title(): string {
+    return this.info.quizName;
   }
 
-  hasName(name: string): boolean {
-    const wanted = name.toLowerCase();
-    return [...this.#participants.values()].some((item) => item.name.toLowerCase() === wanted);
+  get isFinished(): boolean {
+    return this.phase === "finished";
   }
 
-  add(id: string, name: string): void {
-    this.#participants.set(id, { id, name, score: 0, connections: 0, answers: new Map() });
-    this.#events.changed();
-  }
-
-  // Лише якщо учасника не вдалося записати в базу.
-  remove(id: string): void {
-    this.#participants.delete(id);
-    this.#events.changed();
-  }
-
-  connected(id: string): void {
-    this.#participants.get(id)!.connections++;
-    this.#events.changed(id);
-  }
-
-  disconnected(id: string): void {
-    this.#participants.get(id)!.connections--;
-    this.#events.changed(id);
+  protected createParticipant(base: Participant): Player {
+    return { ...base, score: 0, answers: new Map() };
   }
 
   answer(participantId: string, questionIndex: number, option: number): SessionReply {
@@ -153,24 +110,23 @@ export class QuizRoom {
     if (this.phase !== "question" || !question || questionIndex !== this.#index) {
       return { ok: false, error: "question_closed" };
     }
-    if (this.#runningSince === null) return { ok: false, error: "question_paused" };
-    const elapsedMs = this.#elapsed();
-    if (elapsedMs >= this.#limitMs) return { ok: false, error: "question_closed" };
+    if (!this.#timer.isRunning) return { ok: false, error: "question_paused" };
+    const elapsedMs = this.#timer.elapsed();
+    if (elapsedMs >= this.#timer.limitMs) return { ok: false, error: "question_closed" };
     if (option >= question.options.length) return { ok: false, error: "invalid_data" };
 
-    const { answers } = this.#participants.get(participantId)!;
+    const { answers } = this.participants.get(participantId)!;
     if (answers.has(questionIndex)) return { ok: false, error: "already_answered" };
     answers.set(questionIndex, { option, elapsedMs: Math.round(elapsedMs), points: 0 });
 
     // Відповіли всі, тому чекати на таймер немає сенсу.
-    if (this.#answeredCount() === this.#participants.size) this.#reveal();
-    else this.#events.changed(participantId);
+    if (this.#answeredCount() === this.participants.size) this.#reveal();
+    else this.changed(participantId);
     return { ok: true };
   }
 
-  // Закриває кімнату той, хто нею керує (sessions.ts), тому close тут немає.
   control(command: Exclude<ControlCommand, "close">): SessionReply {
-    const isRunning = this.#runningSince !== null;
+    const isRunning = this.#timer.isRunning;
     if (command === "next") {
       // Під час питання «далі» не діє, тому подвійне натискання нічого не пропустить.
       if (this.phase === "question" || this.phase === "finished") return { ok: false, error: "wrong_phase" };
@@ -182,33 +138,32 @@ export class QuizRoom {
     switch (command) {
       case "pause":
         if (!isRunning) return { ok: false, error: "wrong_phase" };
-        this.#stopTimer();
+        this.#timer.pause();
         break;
       case "resume":
         if (isRunning) return { ok: false, error: "wrong_phase" };
-        this.#startTimer();
+        this.#timer.resume();
         break;
       case "extend":
-        this.#limitMs += EXTRA_MS;
-        if (isRunning) this.#startTimer();
+        this.#timer.extend(EXTRA_MS);
         break;
       case "reveal":
         this.#reveal();
         return { ok: true };
     }
-    this.#events.changed();
+    this.changed();
     return { ok: true };
   }
 
-  // Зупиняє таймер, коли кімнату закривають.
   stop(): void {
-    clearTimeout(this.#timer);
+    this.#timer.pause();
   }
 
-  hostState(): HostState {
+  hostState(): HostQuizState {
     const question = this.#question;
     const { id, code, quizName } = this.info;
     return {
+      activity: "quiz",
       id,
       code,
       quizName,
@@ -227,17 +182,18 @@ export class QuizRoom {
     };
   }
 
-  guestState(participantId: string): GuestState {
+  guestState(participantId: string): GuestQuizState {
     const { participant, place } = this.#rank().find((item) => item.participant.id === participantId)!;
     const question = this.#question;
     const answer = participant.answers.get(this.#index);
     return {
+      activity: "quiz",
       name: participant.name,
       score: participant.score,
       place,
       quizName: this.info.quizName,
       phase: this.phase,
-      participantCount: this.#participants.size,
+      participantCount: this.participants.size,
       question:
         question && this.phase !== "finished"
           ? {
@@ -259,15 +215,16 @@ export class QuizRoom {
     };
   }
 
-  screenState(): ScreenState {
+  screenState(): ScreenQuizState {
     const question = this.#question;
     const { code, quizName, showNames } = this.info;
     return {
+      activity: "quiz",
       code,
       quizName,
       phase: this.phase,
       // За порядком входу, щоб фігури не міняли місць після кожного питання.
-      people: [...this.#participants.values()].map(({ name, answers }) => ({
+      people: [...this.participants.values()].map(({ name, answers }) => ({
         name: showNames ? name : null,
         hasAnswered: answers.has(this.#index),
       })),
@@ -296,7 +253,7 @@ export class QuizRoom {
       .map(({ participant: { name, score }, place }) => ({ name, score, place }));
   }
 
-  #mistakes({ answers }: Participant): Mistake[] {
+  #mistakes({ answers }: Player): Mistake[] {
     return this.questions.flatMap(({ text, options, correctOption, explanation }, index) => {
       const option = answers.get(index)?.option;
       if (option === correctOption) return [];
@@ -311,28 +268,17 @@ export class QuizRoom {
       total: this.questions.length,
       text: question.text,
       options: question.options,
-      timer: this.phase === "question" ? this.#timerState() : null,
+      timer: this.phase === "question" ? this.#timer.state() : null,
     };
   }
 
-  #timerState(): TimerState {
-    return {
-      remainingMs: Math.max(0, Math.round(this.#limitMs - this.#elapsed())),
-      paused: this.#runningSince === null,
-    };
-  }
-
-  #rank(): { participant: Participant; place: number }[] {
-    const sorted = [...this.#participants.values()].sort((a, b) => b.score - a.score);
-    return sorted.map((participant) => ({
-      participant,
-      place: 1 + sorted.findIndex((other) => other.score === participant.score),
-    }));
+  #rank(): { participant: Player; place: number }[] {
+    return rankByScore(this.participants.values());
   }
 
   #countAnswers(question: Question): number[] {
     const counts = question.options.map(() => 0);
-    for (const { answers } of this.#participants.values()) {
+    for (const { answers } of this.participants.values()) {
       const answer = answers.get(this.#index);
       if (answer) counts[answer.option]!++;
     }
@@ -340,52 +286,34 @@ export class QuizRoom {
   }
 
   #answeredCount(): number {
-    return [...this.#participants.values()].filter(({ answers }) => answers.has(this.#index)).length;
-  }
-
-  #elapsed(): number {
-    return this.#elapsedMs + (this.#runningSince === null ? 0 : this.#now() - this.#runningSince);
-  }
-
-  #startTimer(): void {
-    this.#stopTimer();
-    this.#runningSince = this.#now();
-    this.#timer = setTimeout(() => this.#reveal(), Math.max(0, this.#limitMs - this.#elapsedMs));
-  }
-
-  #stopTimer(): void {
-    clearTimeout(this.#timer);
-    this.#elapsedMs = this.#elapsed();
-    this.#runningSince = null;
+    return [...this.participants.values()].filter(({ answers }) => answers.has(this.#index)).length;
   }
 
   #next(): void {
     this.#index++;
     if (this.#question) {
       this.phase = "question";
-      this.#elapsedMs = 0;
-      this.#limitMs = this.info.secondsPerQuestion * 1000;
-      this.#startTimer();
+      this.#timer.start(this.info.secondsPerQuestion * 1000);
     } else {
       this.phase = "finished";
     }
-    this.#events.changed();
+    this.changed();
   }
 
   // Завершує питання: рахує бали й відкриває правильну відповідь.
   #reveal(): void {
-    this.#stopTimer();
+    this.#timer.pause();
     this.phase = "reveal";
     const { correctOption } = this.#question!;
     const saved: SavedAnswer[] = [];
-    for (const participant of this.#participants.values()) {
+    for (const participant of this.participants.values()) {
       const answer = participant.answers.get(this.#index);
       if (!answer) continue;
-      answer.points = countPoints(answer.option === correctOption, answer.elapsedMs, this.#limitMs);
+      answer.points = countPoints(answer.option === correctOption, answer.elapsedMs, this.#timer.limitMs);
       participant.score += answer.points;
       saved.push({ ...answer, participantId: participant.id, score: participant.score });
     }
-    this.#events.changed();
-    this.#events.revealed(this.#index, saved);
+    this.changed();
+    this.#revealed(this.#index, saved);
   }
 }

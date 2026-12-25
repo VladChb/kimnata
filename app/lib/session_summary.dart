@@ -4,6 +4,9 @@ import 'screen_room.dart';
 typedef PastSession = ({
   String id,
   String name,
+
+  /// quiz, poll або drawing. Спільна дошка в минулі ігри не потрапляє.
+  String activity,
   DateTime createdAt,
   int participantCount,
 });
@@ -11,6 +14,7 @@ typedef PastSession = ({
 PastSession? parsePastSession(Object? json) {
   if (json case {
     'id': final String id,
+    'activity': final String activity,
     'name': final String name,
     'createdAt': final String createdAtText,
     'participantCount': final int participantCount,
@@ -20,8 +24,38 @@ PastSession? parsePastSession(Object? json) {
     return (
       id: id,
       name: name,
+      activity: activity,
       createdAt: createdAt.toLocal(),
       participantCount: participantCount,
+    );
+  }
+  return null;
+}
+
+typedef DrawingResultRound = ({String drawer, String word, int guessedCount});
+
+/// Минула гра «Вгадай малюнок»: рейтинг і раунди.
+typedef DrawingResult = ({
+  List<RankedName> participants,
+  List<DrawingResultRound> rounds,
+});
+
+DrawingResult? parseDrawingResult(Object? json) {
+  if (json case {
+    'participants': final Object? participants,
+    'rounds': final List<Object?> rounds,
+  }) {
+    return (
+      participants: parseRanking(participants),
+      rounds: [
+        for (final item in rounds)
+          if (item case {
+            'drawer': final String drawer,
+            'word': final String word,
+            'guessedCount': final int guessedCount,
+          })
+            (drawer: drawer, word: word, guessedCount: guessedCount),
+      ],
     );
   }
   return null;

@@ -65,6 +65,17 @@ void main() {
     expect(account.session, isNotNull);
   });
 
+  test('нова адреса сервера не потребує нового входу', () async {
+    final store = FakeSecretStore(savedSession());
+    final account = Account(api: server.api, store: store);
+    await account.load();
+    await account.changeServer('http://192.168.0.20:3000');
+    expect(account.session?.serverUrl, 'http://192.168.0.20:3000');
+    expect(account.session?.token, 'saved-token');
+    expect(store.values['serverUrl'], 'http://192.168.0.20:3000');
+    expect(store.values['token'], 'saved-token');
+  });
+
   test('вихід прибирає токен навіть без мережі', () async {
     final store = FakeSecretStore(savedSession());
     final account = Account(api: server.api, store: store);

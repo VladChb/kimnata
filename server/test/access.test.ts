@@ -254,9 +254,21 @@ describe("доступ до Socket.IO", { skip }, () => {
     assert.equal((await change("DELETE", "не-номер", token)).statusCode, 400);
   });
 
-  test("з'єднання зі сторінки браузера (є Origin) відхиляється навіть із токеном", async () => {
+  test("з'єднання з чужого сайту (інший Origin) відхиляється навіть із токеном", async () => {
     const client = connect({ token: await addOwner() }, { Origin: "https://evil.example" });
     await receive(client, "connect_error");
     assert.equal(client.connected, false);
+  });
+
+  test("застосунок у браузері з нашого сервера працює як пульт, але без токена ні", async () => {
+    const { port } = app.server.address() as AddressInfo;
+    const ourPage = { Origin: `http://127.0.0.1:${port}` };
+    const token = await addOwner();
+    await addPc(token, "Laptop");
+    const remote = connect({ token }, ourPage);
+    assert.equal((await receive(remote, "device:status")).devices.length, 1);
+
+    const anonymous = connect({}, ourPage);
+    assert.equal((await receive(anonymous, "connect_error")).message, "unauthorized");
   });
 });

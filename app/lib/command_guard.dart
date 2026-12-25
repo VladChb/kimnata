@@ -1,16 +1,10 @@
-import 'dart:io';
-
-import 'linux_uptime.dart';
+import 'platform.dart';
 
 /// Стежить, щоб ПК не виконав команду двічі або із запізненням.
 class CommandGuard {
   /// [elapsed] у тестах замінює справжній секундомір.
   CommandGuard({Duration Function()? elapsed})
-    : _elapsed =
-          elapsed ??
-          // У Linux Stopwatch стоїть, поки ПК спить, і після пробудження
-          // прострочена команда здавалася б свіжою.
-          (Platform.isLinux ? readLinuxUptime : _startStopwatch());
+    : _elapsed = elapsed ?? createUptimeClock();
 
   static const _maxRemembered = 200;
 
@@ -23,12 +17,6 @@ class CommandGuard {
   /// Результати останніх команд за їхнім номером. Map у Dart зберігає
   /// порядок додавання, тому першою завжди стоїть найстаріша.
   final _results = <String, Future<String?>>{};
-
-  static Duration Function() _startStopwatch() {
-    // Не годинник ПК: той може відставати або змінитися під час роботи.
-    final stopwatch = Stopwatch()..start();
-    return () => stopwatch.elapsed;
-  }
 
   /// [serverTime] і [expiresAt] нижче — мілісекунди за годинником сервера.
   void syncTime(int serverTime) =>

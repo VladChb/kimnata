@@ -9,6 +9,7 @@ const app = buildApp({
   db,
   scheduleTimeZone: process.env["TIME_ZONE"] ?? "Europe/Kyiv",
   guestPage: fileURLToPath(new URL("../../guest/dist", import.meta.url)),
+  webApp: fileURLToPath(new URL("../../app/build/web", import.meta.url)),
 });
 
 // 0.0.0.0 означає «слухати всі мережі», інакше телефон не підключиться.

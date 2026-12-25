@@ -65,10 +65,15 @@ Future<bool> confirmQuizRemoval(BuildContext context, String name) => _confirm(
   button: 'Видалити',
 );
 
-Future<bool> confirmRoomClosing(BuildContext context) => _confirm(
+Future<bool> confirmRoomClosing(
+  BuildContext context, {
+  bool isBoard = false,
+}) => _confirm(
   context,
   title: 'Закрити кімнату?',
-  text: 'Вікторина зупиниться, а учасники вийдуть. Бали збережено.',
+  text: isBoard
+      ? 'Учасники вийдуть, а малюнок зникне. Збережіть PNG, якщо він потрібен.'
+      : 'Учасники вийдуть. Незавершене питання не збережеться.',
   button: 'Закрити кімнату',
 );
 

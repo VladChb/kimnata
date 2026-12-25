@@ -37,6 +37,16 @@ class FakeConnection extends RoomConnection {
   }
 
   @override
+  Future<String?> startPoll(
+    String id,
+    String text,
+    List<String> options,
+  ) async {
+    calls.add('poll $id $text ${options.join('/')}');
+    return error;
+  }
+
+  @override
   Future<void> sendAction(String deviceId, DeviceAction action) async =>
       calls.add('${action.toJson()['type']} $deviceId');
 

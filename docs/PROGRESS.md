@@ -1,6 +1,26 @@
 # Стан проєкту
 
-**Поточний етап:** 4. Кімната й вікторина, усі 3 частини написано, частина 3 чекає на перевірку власника. Етапи 1 і 2 завершено у Windows, на Android і в Ubuntu 18.12.2026, етап 3 власник підтвердив 18.12.2026 (в Ubuntu ще не перевірено).
+**Поточний етап:** 6. Тестування та захист: зроблено 24.12.2026, чекає на перевірку власника. Етап 5 «Дошка й голосування» власник підтвердив 24.12.2026. Етапи 1 і 2 завершено у Windows, на Android і в Ubuntu 18.12.2026, етапи 3 і 4 власник підтвердив 18.12.2026 (в Ubuntu ще не перевірено).
+
+## Етап 6
+
+Власник попросив робити етап цілим, без частин (24.12.2026).
+
+- Вимірювання затримки: `npm run measure` (`server/scripts/measure.ts`), результати в `docs/TESTING.md`. **Готово на ПК і емуляторі, у Wi-Fi вимірює власник.**
+- Повний прогін тестів, збірки Windows і APK-випуску. **Готово.**
+- Перевірка готовності `npm run check` (`server/scripts/check.ts`), перенесення бази на резервний ноутбук. **Готово, на ноутбуці без інтернету перевіряє власник.**
+- Сценарій показу й резервний запуск: `docs/DEMO.md`. **Готово.**
+- Таблиця перевірки на платформах і невиконані вимоги: `docs/TESTING.md`.
+- Застосунок для браузера (SPEC §3), власник погодив 24.12.2026: сервер роздає його за адресою `/app/` і пускає до керування лише свої сторінки. Платформний код: `platform.dart`, `platform_io.dart`, `platform_web.dart`, `screen_only_controller.dart`. **Готово, чекає на перевірку власника.**
+- Локальний кеш (SPEC §5): без сервера застосунок показує збережені шаблони й вікторини. Файли: `local_cache.dart`, `sqlite_cache.dart`. У браузері кешу немає за специфікацією. **Готово, чекає на перевірку власника.**
+
+## План етапу 5
+
+Погоджено 18.12.2026, без нових пакетів. Після кожної частини власник перевіряє.
+
+1. Голосування: вибір активності, питання з 2–6 варіантами, зміна голосу, результат на великому екрані та в минулих іграх. **Готово, власник підтвердив 24.12.2026.**
+2. Спільна дошка: 6 кольорів, 3 товщини, нотатки, скасування своєї дії, знімок для нового учасника, очищення, PNG, обмеження подій. **Готово, власник підтвердив 24.12.2026.**
+3. «Вгадай малюнок»: слово бачить лише той, хто малює, сервер перевіряє відповіді та нараховує бали. **Готово, власник підтвердив 24.12.2026.**
 
 ## План етапу 4
 
@@ -8,7 +28,7 @@
 
 1. Вікторини: таблиці `quizzes` і `questions`, редактор питань у застосунку, готові теми за категоріями. **Готово, 18.12.2026 власник сказав іти далі.**
 2. Кімната наживо: код і QR, `guest/`, вхід за іменем, питання, таймер, бали, екран ведучого, перепідключення. **Готово, власник перевірив 18.12.2026.**
-3. Великий екран на вибраному пристрої (`show_session`), підсумок групи, CSV, «Покликати гостей». **Готово, чекає на перевірку власника.**
+3. Великий екран на вибраному пристрої (`show_session`), підсумок групи, CSV, «Покликати гостей». **Готово, власник перевірив 18.12.2026.**
 
 ## План етапу 3
 
@@ -56,10 +76,10 @@
 - Репозиторій Git, перший коміт із прототипом.
 - База в Docker, PostgreSQL 18.7: міграцію виконано, тести проходять без пропущених. Відкат міграції перевірено на тимчасовій базі PGlite.
 - Вхід на сервері: `server/src/auth.ts`, `server/src/password.ts`, таблиця `auth_tokens`.
-- Підключення пристрою на сервері: `server/src/pairing.ts`, `server/src/devices.ts`, таблиця `pairing_requests`. Доступ до Socket.IO перевіряє `server/src/clients.ts`. Виконання шаблонів: `server/src/template-runner.ts`, журнал: `server/src/template-runs.ts`. Розклад: `server/src/template-scheduler.ts`. Вікторини: `server/src/quizzes.ts`. Кімната: правила `server/src/quiz-room.ts`, вхід, події й запис у базу `server/src/sessions.ts`, роздавання сторінки `server/src/guest-page.ts`. Підсумок і CSV: `server/src/session-results.ts`. Разом 99 тестів сервера.
-- Сторінка учасника `guest/` (Svelte, Vite): вхід `JoinForm.svelte`, питання `Question.svelte`, рейтинг `Ranking.svelte`, власні помилки `Mistakes.svelte`, зв'язок `room.svelte.ts`, ключ учасника `saved-key.ts`. Власних автотестів немає. `npm run dev` спершу збирає її в `guest/dist`.
-- Сервер прототипу: `docs/PROTOCOL.md`, `shared/`, `server/`. 7 автотестів.
-- Застосунок `app/`: ролі «Пульт» і «Цей ПК», дії `open_url` і `slides`, екрани входу, «Цей ПК» і «Додати пристрій». Список і редактор шаблонів: `templates_screen.dart`, `template_editor_screen.dart`, `template_action_screen.dart`. Запуск і журнал: `template_run.dart`, `template_run_screen.dart`. Розклад: `template_schedule_screen.dart`. Віджети: `screen_widget.dart`, `widget_view.dart`, `widget_form.dart`, повний екран: `windows_screen.dart`, `android_system_controller.dart`. Кімната: `home_screen.dart`, `room_view.dart`, пульт: `remote_screen.dart`, приклади: `template_examples.dart`. Вікторини: `quiz.dart`, `quiz_library.dart`, `quizzes_screen.dart`, `quiz_editor_screen.dart`, `quiz_question_screen.dart`. Кімната ведучого: `hosted_room.dart`, `session_start_screen.dart`, `host_screen.dart`. Великий екран: `screen_room.dart`, `big_screen_view.dart`. Підсумок: `session_summary.dart`, `summary_screen.dart`, `session_history_screen.dart`, `file_saver.dart`. 151 автотест.
+- Підключення пристрою на сервері: `server/src/pairing.ts`, `server/src/devices.ts`, таблиця `pairing_requests`. Доступ до Socket.IO перевіряє `server/src/clients.ts`. Виконання шаблонів: `server/src/template-runner.ts`, журнал: `server/src/template-runs.ts`. Розклад: `server/src/template-scheduler.ts`. Вікторини: `server/src/quizzes.ts`. Кімната: правила `server/src/quiz-room.ts`, спільне для всіх активностей `server/src/room.ts`, голосування `server/src/poll-room.ts`, вхід, події й запис у базу `server/src/sessions.ts`, роздавання сторінки `server/src/guest-page.ts`. Підсумок і CSV: `server/src/session-results.ts`. Разом 107 тестів сервера на кінець етапу 4.
+- Сторінка учасника `guest/` (Svelte, Vite): вхід `JoinForm.svelte`, питання `Question.svelte`, голосування `Poll.svelte`, дошка `Board.svelte` і `board-drawing.ts`, «Вгадай малюнок» `Drawing.svelte`, рейтинг `Ranking.svelte`, власні помилки `Mistakes.svelte`, зв'язок `room.svelte.ts`, ключ учасника `saved-key.ts`. Власних автотестів немає. `npm run dev` спершу збирає її в `guest/dist`.
+- Сервер: `docs/PROTOCOL.md`, `shared/`, `server/`. 132 автотести (24.12.2026).
+- Застосунок `app/`: ролі «Пульт» і «Цей ПК», дії `open_url` і `slides`, екрани входу, «Цей ПК» і «Додати пристрій». Список і редактор шаблонів: `templates_screen.dart`, `template_editor_screen.dart`, `template_action_screen.dart`. Запуск і журнал: `template_run.dart`, `template_run_screen.dart`. Розклад: `template_schedule_screen.dart`. Віджети: `screen_widget.dart`, `widget_view.dart`, `widget_form.dart`, повний екран: `windows_screen.dart`, `android_system_controller.dart`. Кімната: `home_screen.dart`, `room_view.dart`, пульт: `remote_screen.dart`, приклади: `template_examples.dart`. Вікторини: `quiz.dart`, `quiz_library.dart`, `quizzes_screen.dart`, `quiz_editor_screen.dart`, `quiz_question_screen.dart`. Кімната ведучого: `hosted_room.dart`, `session_start_screen.dart`, `host_screen.dart`. Великий екран: `screen_room.dart`, `big_screen_view.dart`. Підсумок: `session_summary.dart`, `summary_screen.dart`, `session_history_screen.dart`, `file_saver.dart`. Голосування: `activities_screen.dart`, `poll.dart`, `poll_form_screen.dart`, `poll_host_view.dart`, `poll_results_screen.dart`. Зміна адреси сервера: `server_address_dialog.dart`. Дошка: `board.dart`, `board_canvas.dart`, `board_host_view.dart`. «Вгадай малюнок»: `drawing_host_view.dart`, `drawing_results_screen.dart`. Платформи: `platform.dart`. Кеш: `sqlite_cache.dart`. 191 автотест (25.12.2026).
 - Windows і Android: власник проєкту підтвердив, що кнопка відкриває сайт і гортає слайди в PowerPoint (18.12.2026).
 - Вхід у застосунку (18.12.2026): програми для Windows і Android зібрано, вікно у Windows відкривається. На емуляторі Pixel 7 перевірено реєстрацію, збереження входу після перезапуску, вихід (токен зникає з бази) і неправильний пароль. Власник підтвердив вхід у Windows і на телефоні (18.12.2026). У Linux ще не перевірено.
 - Linux: написано `LinuxSystemController` і тести з імітацією запуску програм.
@@ -84,16 +104,18 @@ Node.js 24, Flutter 3.50.3 у `D:\flutter`, Visual Studio Community 2026 Insider
 
 ## Команди
 
-З кореня проєкту: `npm run db` запускає базу в Docker, `npm run migrate` створює таблиці, `npm run dev` запускає сервер, `npm test` тести сервера, `npm run typecheck` перевірку типів.
+З кореня проєкту: `npm run db` запускає базу в Docker, `npm run migrate` створює таблиці, `npm run dev` запускає сервер, `npm test` тести сервера, `npm run typecheck` перевірку типів, `npm run check` готовність до запуску, `npm run measure -- commands` або `board` затримку.
 
-З папки `app/`: `flutter test`, `flutter analyze`, `flutter build windows`, `flutter build linux`, `flutter build apk --debug`. У Windows замість `flutter` пишемо `D:\flutter\bin\flutter.bat`.
+З папки `app/`: `flutter test`, `flutter analyze`, `flutter build windows`, `flutter build linux`, `flutter build apk --debug`, `flutter build web --no-web-resources-cdn --base-href /app/` (після цього сервер роздає застосунок за адресою `/app/`). У Windows замість `flutter` пишемо `D:\flutter\bin\flutter.bat`.
 
 ## Наступний крок
 
-1. Власник перевіряє частину 3: великий екран на ПК, помилки учасника, CSV в Excel. Потім етап 5.
-2. В Ubuntu: `npm run migrate` (міграції 0006–0009), `npm ci` і перевірка віджета на весь екран. Вікно там виводить наперед `xdotool`, у Wayland це може не спрацювати.
-3. Шрифт Rubik зі специфікації: потрібен дозвіл на завантаження.
-4. Версія застосунку для браузера (пульт і віджети) ще не починалася.
+1. Власник перевіряє етап 6: вимірювання у Wi-Fi, резервний ноутбук без інтернету, репетиція за `docs/DEMO.md`.
+2. Git зник із `E:\col\Git` (24.12.2026): без нього немає комітів, а Flutter пише попередження. Перевстановити Git.
+3. В Ubuntu: `npm run migrate` (міграції 0006–0012), `npm ci` і перевірка віджета на весь екран. Вікно там виводить наперед `xdotool`, у Wayland це може не спрацювати.
+4. Шрифт Rubik (SPEC §10) підключено 25.12.2026 в застосунку й на сторінці учасника, власник перевіряє вигляд.
+5. Застосунок для браузера зроблено 24.12.2026, власник перевіряє з телефона й ПК за адресою `http://АДРЕСА:3000/app/`.
+6. Локальний кеш SQLite зроблено 25.12.2026, власник перевіряє: зупинити сервер, перезапустити застосунок і побачити шаблони й вікторини.
 
 ## Відомі проблеми
 
@@ -105,6 +127,12 @@ Node.js 24, Flutter 3.50.3 у `D:\flutter`, Visual Studio Community 2026 Insider
 - На ПК власника пристрій показує віджет, лише доки відкрито «Цей ПК».
 - Якщо змінити гучність на самому ПК, пульт дізнається про це лише після наступної команди звуку або перепідключення.
 - Якщо ПК не зміг заснути або вимкнутися, помилку видно лише на самому ПК: пульт уже отримав відповідь.
+- Дошка перемальовує всі лінії після кожної зміни. Для однієї групи цього вистачає, але при тисячах ліній на слабкому телефоні можливе пригальмовування.
+- На телефоні вертикально дошка невелика, бо має пропорції 16:9. Сторінка підказує повернути телефон.
+- У браузері віджет займає всю вкладку, але не весь екран: розгорнути вкладку браузер дозволяє лише після натискання людини. Для проєктора натисніть F11.
+- Браузер не показує фото з диска й не має списку програм і файлів.
+- Після зміни застосунку для браузера його треба зібрати знову (`flutter build web ...`), а сторінку в браузері перезавантажити.
+- У «Вгадай малюнок» правило «без букв і цифр» лише підказка: сервер не може перевірити, що саме намальовано.
 - Якщо базу не запущено, `npm test` не завершується: тест схеми чекає на з'єднання. Спершу `npm run db`.
 - Сон на ПК власника можна перевірити лише для Modern Standby (S0). Для звичайного сну (S3) потрібен інший ПК.
 - Після Ubuntu годинник Windows відстає на 2 години, бо системи по-різному читають час ПК. Через це збірка Android падає з `build.ninja still dirty after 100 tries`. Синхронізувати час у Windows, а в Ubuntu один раз виконати `timedatectl set-local-rtc 1`.
@@ -115,7 +143,8 @@ Node.js 24, Flutter 3.50.3 у `D:\flutter`, Visual Studio Community 2026 Insider
 - Новий `sdkmanager` ділить назви на зразок `ndk;28.2.13676358` по крапці з комою, тому Gradle не встановлює NDK сам. На іншому ПК: `android.exe sdk install ndk/28.2.13676358` з папки `cmdline-tools/latest/bin`.
 - Проєкт на D:, а кеш пакетів Dart на C:, тому проміжний кеш Kotlin падає з `this and base files have different roots`. У `app/android/gradle.properties` його вимкнено: `kotlin.incremental=false`.
 - Емулятор, збірка й тести одночасно вичерпують пам'ять ПК. Тоді сервер відповідає «помилка сервера», бо Argon2 не може виділити 19 МБ. Запускати по черзі.
-- Якщо змінилася адреса сервера, на ПК треба натиснути «Підключити знову». Старий запис пристрою видаляється кнопкою на пульті.
+- Роутер може змінити адресу ПК (19.12.2026: з `192.168.0.229` на `192.168.0.105`). Тоді натиснути «Змінити адресу сервера» на головному екрані або в «Цей ПК». Щоб адреса не змінювалася, закріпити її в роутері (DHCP → резервування адрес).
+- Після холодного запуску емулятора (`-no-snapshot`) застосунок на ньому може вийти з облікового запису й забути підключення екрана.
 - Емулятор може зависнути на відновленні знімка: `adb devices` пише `authorizing` або `offline`. Допомагає запуск із `-no-snapshot`.
 - Мало місця: 14 ГБ вільно на C: після встановлення Docker, близько 20 ГБ на D:.
 - Збірка Windows не вдасться, якщо «Кімната» відкрита: файл запущеної програми не можна замінити.

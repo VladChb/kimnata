@@ -1,6 +1,9 @@
 <script lang="ts">
+  import Board from "./Board.svelte";
+  import Drawing from "./Drawing.svelte";
   import JoinForm from "./JoinForm.svelte";
   import Mistakes from "./Mistakes.svelte";
+  import Poll from "./Poll.svelte";
   import Question from "./Question.svelte";
   import Ranking from "./Ranking.svelte";
   import { Room } from "./room.svelte.ts";
@@ -23,9 +26,11 @@
 {:else if room.status === "closed"}
   <main class="center">
     <h1>Кімнату закрито</h1>
-    {#if data?.phase === "finished"}
+    {#if data?.activity === "quiz" && data.phase === "finished"}
       <p>{data.name}, ваше місце: {data.place}, бали: {data.score}.</p>
       <Mistakes items={data.mistakes} />
+    {:else if data?.activity === "drawing" && data.phase !== "lobby"}
+      <p>{data.name}, ваше місце: {data.place}, бали: {data.score}.</p>
     {/if}
     <p>Дякуємо за участь!</p>
     <button class="quiet" onclick={() => room.leave()}>Увійти до іншої кімнати</button>
@@ -35,13 +40,29 @@
 {:else}
   <header>
     <span>{data.name}</span>
-    <span>Бали: {data.score}</span>
+    {#if data.activity === "quiz" || data.activity === "drawing"}<span>Бали: {data.score}</span>{/if}
   </header>
   {#if room.status === "offline"}
-    <p class="notice" role="status">Зв'язок зник. Підключаюся знову, бали збережено.</p>
+    <p class="notice" role="status">Зв'язок зник. Підключаюся знову, нічого не втрачено.</p>
   {/if}
 
-  {#if data.phase === "lobby"}
+  {#if data.activity === "board"}
+    <Board {room} />
+  {:else if data.activity === "drawing"}
+    <Drawing {room} {data} />
+  {:else if data.activity === "poll"}
+    {#if data.poll}
+      {#key data.poll.index}
+        <Poll {room} poll={data.poll} />
+      {/key}
+    {:else}
+      <main class="center">
+        <h1>Голосування</h1>
+        <p>Ви в кімнаті. Зачекайте, доки ведучий поставить питання.</p>
+        <p>Учасників: {data.participantCount}</p>
+      </main>
+    {/if}
+  {:else if data.phase === "lobby"}
     <main class="center">
       <h1>{data.quizName}</h1>
       <p>Ви в кімнаті. Зачекайте, доки ведучий почне.</p>

@@ -56,17 +56,10 @@ class _QuizQuestionScreenState extends State<QuizQuestionScreen> {
     ];
     final options = [for (final option in filled) option.text.trim()];
     final correctOption = filled.indexWhere((option) => option == _correct);
-    final unique = {for (final option in options) option.toLowerCase()};
 
-    final problem = text.isEmpty
-        ? 'Напишіть питання'
-        : options.length < QuizQuestion.minOptions
-        ? 'Потрібно щонайменше 2 варіанти'
-        : unique.length < options.length
-        ? 'Варіанти не мають повторюватися'
-        : correctOption < 0
-        ? 'Позначте правильну відповідь'
-        : null;
+    final problem =
+        findQuestionProblem(text, options) ??
+        (correctOption < 0 ? 'Позначте правильну відповідь' : null);
     if (problem != null) return setState(() => _error = problem);
 
     Navigator.of(context).pop(

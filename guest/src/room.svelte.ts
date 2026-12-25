@@ -1,3 +1,12 @@
+import {
+  applyBoardChange,
+  type BoardChange,
+  type BoardItem,
+  type BoardSnapshot,
+  type NoteInput,
+  type Point,
+  type StrokeInput,
+} from "@kimnata/shared/board";
 import type { GuestState, SessionReply } from "@kimnata/shared/sessions";
 import { io, type Socket } from "socket.io-client";
 import { forgetKey, saveKey, type SavedKey } from "./saved-key.ts";
@@ -18,6 +27,12 @@ const errorTexts: Record<string, string> = {
   question_closed: "Час на це питання вже вийшов",
   question_paused: "Ведучий поставив гру на паузу",
   already_answered: "Відповідь уже прийнято",
+  poll_closed: "Голосування вже завершено",
+  board_full: "Дошка заповнена, попросіть ведучого її очистити",
+  nothing_to_undo: "Скасовувати вже нічого",
+  too_many_events: "Забагато дій за раз, малюйте трохи повільніше",
+  wrong_guess: "Не вгадали, спробуйте ще",
+  forbidden: "Зараз малює інший учасник",
 };
 
 const errorText = (code: unknown) =>
@@ -32,6 +47,10 @@ export class Room {
   // Коли надійшов стан, за годинником сторінки.
   receivedAt = $state(0);
   error = $state("");
+  // Малюнок дошки змінюється дуже часто, тому це звичайний масив, а не $state.
+  // Сторінці про зміну повідомляє лічильник boardVersion.
+  boardItems: BoardItem[] = [];
+  boardVersion = $state(0);
   #socket: Socket | undefined;
 
   // Просить ключ учасника й підключається.
@@ -71,6 +90,14 @@ export class Room {
       this.receivedAt = performance.now();
       this.error = "";
     });
+    socket.on("board:snapshot", ({ items }: BoardSnapshot) => {
+      this.boardItems = items;
+      this.boardVersion++;
+    });
+    socket.on("board:change", (change: BoardChange) => {
+      applyBoardChange(this.boardItems, change);
+      this.boardVersion++;
+    });
     socket.on("session:closed", () => this.#close(saved));
     socket.on("disconnect", () => {
       if (this.status !== "closed") this.status = "offline";
@@ -82,7 +109,51 @@ export class Room {
     });
   }
 
-  async answer(questionIndex: number, option: number): Promise<void> {
+  // Відповідь у вікторині.
+  answer(questionIndex: number, option: number): Promise<void> {
+    return this.#send("quiz:answer", { questionIndex, option });
+  }
+
+  vote(pollIndex: number, option: number): Promise<void> {
+    return this.#send("poll:vote", { pollIndex, option });
+  }
+
+  // Здогадка в «Вгадай малюнок». Чи правильна, вирішує сервер.
+  guess(roundIndex: number, text: string): Promise<void> {
+    return this.#send("drawing:guess", { roundIndex, text });
+  }
+
+  // Лінію надсилаємо, не чекаючи відповіді: Socket.IO зберігає порядок подій.
+  startStroke(stroke: StrokeInput): void {
+    this.#emitBoard("board:stroke_start", stroke);
+  }
+
+  addPoints(points: Point[]): void {
+    this.#emitBoard("board:stroke_points", { points });
+  }
+
+  endStroke(): void {
+    this.#emitBoard("board:stroke_end", {});
+  }
+
+  note(note: NoteInput): Promise<void> {
+    return this.#send("board:note", note);
+  }
+
+  undo(): Promise<void> {
+    return this.#send("board:undo", {});
+  }
+
+  #emitBoard(event: string, data: object): void {
+    // Без зв'язку частини лінії загубляться, а після підключення прийде весь малюнок.
+    if (!this.#socket?.connected) return;
+    this.#socket.emit(event, data, (reply: SessionReply) => {
+      // wrong_phase: лінію вже скасували чи очистили, нічого показувати не треба.
+      if (!reply.ok && reply.error !== "wrong_phase") this.error = errorText(reply.error);
+    });
+  }
+
+  async #send(event: string, data: object): Promise<void> {
     this.error = "";
     // Без зв'язку пакет надіслав би відповідь пізніше, коли питання вже інше.
     if (!this.#socket?.connected) {
@@ -90,9 +161,7 @@ export class Room {
       return;
     }
     try {
-      const reply: SessionReply = await this.#socket
-        .timeout(5000)
-        .emitWithAck("quiz:answer", { questionIndex, option });
+      const reply: SessionReply = await this.#socket.timeout(5000).emitWithAck(event, data);
       if (!reply.ok) this.error = errorText(reply.error);
     } catch {
       this.error = "Немає відповіді від сервера, спробуйте ще раз";

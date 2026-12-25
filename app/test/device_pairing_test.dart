@@ -109,6 +109,17 @@ void main() {
     expect(store.values['deviceName'], 'Домашній ПК');
   });
 
+  test('нова адреса сервера зберігається, а ключ не змінюється', () async {
+    await pairing.changeServer('http://192.168.0.20:3000');
+    expect(store.values, isEmpty);
+    claims = [approved];
+    await pairing.start(url, 'Laptop', 'windows');
+    await pairing.changeServer('http://192.168.0.20:3000');
+    expect(pairing.device?.serverUrl, 'http://192.168.0.20:3000');
+    expect(pairing.device?.key, 'device-key');
+    expect(store.values['deviceServerUrl'], 'http://192.168.0.20:3000');
+  });
+
   test('ПК можна підключити знову', () async {
     claims = [approved];
     await pairing.start(url, 'Laptop', 'windows');

@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -74,10 +72,9 @@ class _SummaryScreenState extends State<SummaryScreen> {
       message = isSaved ? 'Таблицю збережено' : null;
     } on ApiException catch (exception) {
       message = 'Помилка: ${errorText(exception.code)}';
-    } on FileSystemException {
+    } on Exception {
+      // Найчастіше файл відкрито в Excel, і Windows не дає його замінити.
       message = 'Не вдалося записати файл. Можливо, його відкрито в Excel';
-    } on PlatformException {
-      message = 'Не вдалося записати файл';
     }
     if (!mounted) return;
     setState(() {

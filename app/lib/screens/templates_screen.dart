@@ -35,11 +35,27 @@ class _TemplatesScreenState extends State<TemplatesScreen> {
   /// null, доки список не завантажено.
   List<Template>? _templates;
   String? _error;
+  bool _wasOnline = false;
 
   @override
   void initState() {
     super.initState();
+    _wasOnline = widget.connection.isOnline;
+    widget.connection.addListener(_onConnectionChanged);
     _load();
+  }
+
+  /// Зв'язок повернувся: замінюємо збережену копію свіжим списком.
+  void _onConnectionChanged() {
+    final isOnline = widget.connection.isOnline;
+    if (isOnline && !_wasOnline) _load();
+    _wasOnline = isOnline;
+  }
+
+  @override
+  void dispose() {
+    widget.connection.removeListener(_onConnectionChanged);
+    super.dispose();
   }
 
   /// Виконує [change], якщо вона є, і завантажує свіжий список.
@@ -51,6 +67,10 @@ class _TemplatesScreenState extends State<TemplatesScreen> {
       _templates = await widget.api.listTemplates(serverUrl, token);
     } on ApiException catch (exception) {
       error = 'Помилка: ${errorText(exception.code)}';
+      if (exception.code == 'server_unavailable' && _templates == null) {
+        _templates = widget.api.cachedTemplates();
+        if (_templates != null) error = '$error\n$savedCopyNote';
+      }
     }
     if (mounted) setState(() => _error = error);
   }

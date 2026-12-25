@@ -7,7 +7,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
-    // Таблиця, яка чекає, доки людина вибере місце.
+    // Файл, який чекає, доки людина вибере місце.
     private var pendingBytes: ByteArray? = null
     private var pendingResult: MethodChannel.Result? = null
 
@@ -32,9 +32,10 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler { call, result ->
                 val name = call.argument<String>("name")
                 val bytes = call.argument<ByteArray>("bytes")
-                if (call.method != "saveCsv") {
+                val mimeType = call.argument<String>("mimeType")
+                if (call.method != "saveFile") {
                     result.notImplemented()
-                } else if (name == null || bytes == null || pendingResult != null) {
+                } else if (name == null || bytes == null || mimeType !in SAVE_TYPES || pendingResult != null) {
                     result.error("save_failed", null, null)
                 } else {
                     pendingBytes = bytes
@@ -43,7 +44,7 @@ class MainActivity : FlutterActivity() {
                     // тому дозвіл на всю пам'ять телефона не потрібен.
                     val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
                         .addCategory(Intent.CATEGORY_OPENABLE)
-                        .setType("text/csv")
+                        .setType(mimeType)
                         .putExtra(Intent.EXTRA_TITLE, name)
                     startActivityForResult(intent, SAVE_REQUEST)
                 }
@@ -73,5 +74,7 @@ class MainActivity : FlutterActivity() {
 
     private companion object {
         const val SAVE_REQUEST = 1
+        // Застосунок зберігає лише таблиці CSV і малюнки дошки.
+        val SAVE_TYPES = setOf("text/csv", "image/png")
     }
 }

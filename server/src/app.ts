@@ -6,7 +6,7 @@ import { Server } from "socket.io";
 import { registerAuth } from "./auth.ts";
 import { createAuthenticate } from "./clients.ts";
 import { listDevices, markDeviceSeen, registerDevices } from "./devices.ts";
-import { registerGuestPage } from "./guest-page.ts";
+import { registerGuestPage, registerWebApp } from "./guest-page.ts";
 import { handleErrors } from "./http.ts";
 import { registerPairing } from "./pairing.ts";
 import { registerQuizzes } from "./quizzes.ts";
@@ -27,11 +27,13 @@ interface AppOptions {
   scheduleTimeZone?: string;
   pingIntervalMs?: number;
   pingTimeoutMs?: number;
-  // Папка зі зібраною сторінкою учасника. Тестам вона не потрібна.
+  // Папки зі зібраною сторінкою учасника й застосунком для браузера.
+  // Тестам вони не потрібні.
   guestPage?: string;
+  webApp?: string;
 }
 
-// Сторінку учасника відкривають із цього самого сервера.
+// Сторінку учасника й застосунок для браузера відкривають із цього самого сервера.
 function isSameOrigin({ origin, host }: IncomingHttpHeaders): boolean {
   return URL.canParse(origin ?? "") && new URL(origin!).host === host;
 }
@@ -47,12 +49,14 @@ export function buildApp({
   pingIntervalMs = 10_000,
   pingTimeoutMs = 5_000,
   guestPage,
+  webApp,
 }: AppOptions) {
   const app = Fastify({ bodyLimit: 10_000 });
 
   const io: RelayServer = new Server(app.server, {
-    // Браузер завжди додає Origin до WebSocket, а наш застосунок ні.
-    // Так чужий сайт не зможе підключитися навіть до кімнати.
+    // Браузер завжди додає Origin до WebSocket, а застосунок на ПК і телефоні ні.
+    // Сторінки з нашого сервера пускаємо, чужий сайт не підключиться нікуди.
+    // Далі все одно потрібен токен, ключ пристрою чи ключ учасника.
     allowRequest: (request, callback) => {
       const { headers } = request;
       callback(null, headers.origin === undefined || isSameOrigin(headers));
@@ -60,10 +64,6 @@ export function buildApp({
     maxHttpBufferSize: 10_000,
     pingInterval: pingIntervalMs,
     pingTimeout: pingTimeoutMs,
-  });
-  // Основний канал лише для застосунку. Браузеру доступний тільки /guest.
-  io.use((socket, next) => {
-    next(socket.handshake.headers.origin === undefined ? undefined : new Error("unauthorized"));
   });
   const relay = registerRelay(
     io,
@@ -92,6 +92,7 @@ export function buildApp({
   });
 
   if (guestPage) registerGuestPage(app, guestPage);
+  if (webApp) registerWebApp(app, webApp);
 
   // Закриваємо з'єднання Socket.IO до зупинки HTTP-сервера.
   app.addHook("preClose", async () => {
