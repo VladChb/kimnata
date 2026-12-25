@@ -31,6 +31,8 @@ String actionText(DeviceAction action, List<RemoteItem> items) =>
         ClockWidget() => 'Показати годинник',
         TimerWidget(:final seconds) =>
           'Показати таймер на ${(seconds / 60).ceil()} хв',
+        CalendarWidget() => 'Показати календар',
+        WeatherWidget(:final city) => 'Показати погоду: $city',
         PhotoWidget(:final fileId) => _photoText(fileId, items),
       },
     };

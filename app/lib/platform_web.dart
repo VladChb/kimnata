@@ -48,6 +48,24 @@ Future<String?> pickPhotoPath(LaunchKind _) async => null;
 
 Future<void> deletePhotoCopy(String path) async {}
 
+/// Читає вибраний файл JSON, не більший за [maxBytes].
+Future<Uint8List?> pickJsonFile(int maxBytes) async {
+  final input = web.HTMLInputElement()
+    ..type = 'file'
+    ..accept = '.json';
+  final chosen = Completer<web.File?>();
+  void finish(web.Event _) => chosen.complete(input.files?.item(0));
+  // cancel: людина закрила вікно, нічого не вибравши.
+  input
+    ..addEventListener('change', finish.toJS)
+    ..addEventListener('cancel', finish.toJS)
+    ..click();
+  final file = await chosen.future;
+  if (file == null) return null;
+  if (file.size > maxBytes) throw const FormatException();
+  return (await file.arrayBuffer().toDart).toDart.asUint8List();
+}
+
 /// Фото з диска браузер не показує.
 Widget photoImage(String path, Widget problem) => problem;
 

@@ -5,6 +5,7 @@ import {
   type PollResult,
   type SessionListItem,
   type SessionSummary,
+  type WordsResult,
 } from "@kimnata/shared/sessions";
 import type { FastifyInstance } from "fastify";
 import type pg from "pg";
@@ -110,6 +111,20 @@ async function loadDrawing(db: pg.Pool, userId: string, id: string): Promise<Dra
   };
 }
 
+async function loadWords(db: pg.Pool, userId: string, id: string): Promise<WordsResult | undefined> {
+  const sessions = await db.query<{ name: string }>(
+    "SELECT name FROM sessions WHERE id = $1 AND user_id = $2 AND activity = 'words'",
+    [id, userId],
+  );
+  const session = sessions.rows[0];
+  if (!session) return undefined;
+  const words = await db.query<WordsResult["words"][number]>(
+    `SELECT word AS text, count FROM cloud_words WHERE session_id = $1 ORDER BY count DESC, word`,
+    [id],
+  );
+  return { name: session.name, words: words.rows };
+}
+
 // Однакові бали дають однакове місце.
 const placeOf = (session: SavedSession, score: number) =>
   1 + session.participants.findIndex((other) => other.score === score);
@@ -198,6 +213,31 @@ export function registerSessionResults(app: FastifyInstance, db: pg.Pool, sessio
     const result = await loadDrawing(db, user.id, params.data.id);
     if (!result) return fail(reply, 404, "session_not_found");
     return result;
+  });
+
+  app.get("/sessions/:id/words", async (request, reply) => {
+    const user = await findUser(db, request);
+    if (!user) return fail(reply, 401, "unauthorized");
+    const params = sessionParamsSchema.safeParse(request.params);
+    if (!params.success) return fail(reply, 400, "invalid_data");
+    await sessions.flush();
+    const result = await loadWords(db, user.id, params.data.id);
+    return result ?? fail(reply, 404, "session_not_found");
+  });
+
+  // Видаляє гру назавжди. Імена, відповіді, голоси й слова зникають разом
+  // із нею: у міграціях ці таблиці мають ON DELETE CASCADE.
+  app.delete("/sessions/:id", async (request, reply) => {
+    const user = await findUser(db, request);
+    if (!user) return fail(reply, 401, "unauthorized");
+    const params = sessionParamsSchema.safeParse(request.params);
+    if (!params.success) return fail(reply, 400, "invalid_data");
+    // У відкриту кімнату ще записуються результати.
+    if (sessions.isOpen(user.id, params.data.id)) return fail(reply, 409, "session_active");
+    await sessions.flush();
+    const result = await db.query("DELETE FROM sessions WHERE id = $1 AND user_id = $2", [params.data.id, user.id]);
+    if (result.rowCount === 0) return fail(reply, 404, "session_not_found");
+    return reply.code(204).send();
   });
 
   app.get("/sessions/:id/csv", async (request, reply) => {

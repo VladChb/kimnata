@@ -10,6 +10,7 @@ import 'device_dialogs.dart';
 import 'quiz_editor_screen.dart';
 import 'session_history_screen.dart';
 import 'session_start_screen.dart';
+import 'suggest_questions_screen.dart';
 
 /// Вікторини власника та готова бібліотека.
 class QuizzesScreen extends StatefulWidget {
@@ -38,12 +39,39 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
   String? _error;
   bool _wasOnline = false;
 
+  /// Кнопку ШІ показуємо, лише якщо на сервері є ключ.
+  bool _hasAssistant = false;
+
   @override
   void initState() {
     super.initState();
     _wasOnline = widget.connection.isOnline;
     widget.connection.addListener(_onConnectionChanged);
+    _checkAssistant();
     _load();
+  }
+
+  Future<void> _checkAssistant() async {
+    final Session(:serverUrl, :token) = widget.session;
+    try {
+      final isEnabled = await widget.api.isAssistantEnabled(serverUrl, token);
+      if (mounted) setState(() => _hasAssistant = isEnabled);
+    } on ApiException {
+      // Без зв'язку помічник однаково не працює.
+    }
+  }
+
+  Future<void> _suggest() async {
+    final Session(:serverUrl, :token) = widget.session;
+    final quiz = await Navigator.of(context).push(
+      MaterialPageRoute<Quiz>(
+        builder: (_) => SuggestQuestionsScreen(
+          onSuggest: (topic, count) =>
+              widget.api.suggestQuestions(serverUrl, token, topic, count),
+        ),
+      ),
+    );
+    if (quiz != null && mounted) await _edit(quiz, isSuggested: true);
   }
 
   /// Зв'язок повернувся: замінюємо збережену копію свіжим списком.
@@ -76,12 +104,13 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
     if (mounted) setState(() => _error = error);
   }
 
-  Future<void> _edit(Quiz? quiz) async {
+  Future<void> _edit(Quiz? quiz, {bool isSuggested = false}) async {
     final Session(:serverUrl, :token) = widget.session;
     final isSaved = await Navigator.of(context).push(
       MaterialPageRoute<bool>(
         builder: (_) => QuizEditorScreen(
           quiz: quiz,
+          isSuggested: isSuggested,
           onSave: (quiz) => widget.api.saveQuiz(serverUrl, token, quiz),
         ),
       ),
@@ -141,6 +170,13 @@ class _QuizzesScreenState extends State<QuizzesScreen> {
               onPressed: () => _edit(null),
               child: const Text('Створити вікторину'),
             ),
+            if (_hasAssistant) ...[
+              const SizedBox(height: 8),
+              OutlinedButton(
+                onPressed: _suggest,
+                child: const Text('Запропонувати питання (ШІ)'),
+              ),
+            ],
             const SizedBox(height: 16),
             if (error != null) ...[
               Text(error, textAlign: TextAlign.center),

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { citySchema } from "./weather.ts";
 
 // Схема zod описує дозволені дані. Тип TypeScript виводимо з неї,
 // щоб не описувати те саме двічі.
@@ -27,6 +28,20 @@ export const widgetSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("photo"),
     fileId: z.uuid(),
+    background: colorSchema,
+    size: sizeSchema,
+  }),
+  z.strictObject({
+    kind: z.literal("calendar"),
+    color: colorSchema,
+    background: colorSchema,
+    size: sizeSchema,
+  }),
+  z.strictObject({
+    kind: z.literal("weather"),
+    // Погоду пристрій питає в сервера, тут лише місто.
+    city: citySchema,
+    color: colorSchema,
     background: colorSchema,
     size: sizeSchema,
   }),

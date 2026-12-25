@@ -40,6 +40,7 @@
 | `command:execute` | сервер → ПК | `{ commandId, action, expiresAt }` | немає |
 | `command:result` | ПК → сервер | `{ commandId, ok, error? }` | `{ ok: true }` або помилка |
 | `command:result` | сервер → пульт | `{ commandId, ok, error? }` | немає |
+| `weather:get` | пристрій → сервер | `{ city }`, від 1 до 60 символів. Питає пристрій, який показує віджет «Погода» | `{ ok: true, weather: { city, temperature, min, max, code, ageMs } }` або помилка: `city_not_found`, `weather_unavailable`, `too_many_events` |
 | `template:run` | пульт → сервер | `{ templateId }` | `{ ok: true, runId }` або помилка |
 | `template:stop` | пульт → сервер | `{ templateId }` | `{ ok: true }` або помилка |
 | `template:progress` | сервер → пульти власника | запуск, див. «Запуск шаблону». Надходить після кожної зміни, а після підключення пульта для запусків, які тривають | немає |
@@ -76,9 +77,12 @@
 | `clock` | `color`, `background`, `size` |
 | `timer` | `seconds` від 1 до 86400, `color`, `background`, `size` |
 | `photo` | `fileId`: номер зображення зі списку самого пристрою, `background`, `size` |
+| `calendar` | `color`, `background`, `size` |
+| `weather` | `city`, `color`, `background`, `size` |
 | `none` | немає, ховає віджет |
 
 - `color` і `background`: `#RRGGBB` великими літерами. `size`: `small`, `medium` або `large`.
+- Погоду сервер бере з Open-Meteo й тримає 15 хвилин. Назовні йде лише назва міста. `code` — код погоди WMO, `ageMs` — скільки часу минуло від оновлення. Без інтернету сервер віддає останні дані.
 - Пристрій показує один віджет: новий замінює попередній. Дії `open_url`, `open_app` і `open_file` ховають віджет, бо він поверх усіх вікон.
 - Android виконує лише `show_widget` і `show_session`, на решту дій відповідає `not_supported`. Пульт не показує для нього кнопок ПК.
 
@@ -267,9 +271,9 @@
 
 # Кімната (етап 4)
 
-Схеми в коді: `shared/src/sessions.ts`. Спільне для всіх кімнат: `server/src/room.ts`, правила вікторини: `server/src/quiz-room.ts`, голосування: `server/src/poll-room.ts`, дошки: `server/src/drawing-board.ts`, `server/src/board-room.ts` і `shared/src/board.ts`, «Вгадай малюнок»: `server/src/drawing-game-room.ts`. Таймер раунду спільний: `server/src/round-timer.ts`.
+Схеми в коді: `shared/src/sessions.ts`. Спільне для всіх кімнат: `server/src/room.ts`, правила вікторини: `server/src/quiz-room.ts`, голосування: `server/src/poll-room.ts`, дошки: `server/src/drawing-board.ts`, `server/src/board-room.ts` і `shared/src/board.ts`, «Вгадай малюнок»: `server/src/drawing-game-room.ts`, хмари слів: `server/src/words-room.ts`, колеса: `server/src/wheel-room.ts`. Таймер раунду спільний: `server/src/round-timer.ts`.
 
-Кожен стан кімнати має поле `activity`: `quiz`, `poll`, `board` або `drawing`. Від нього залежать решта полів.
+Кожен стан кімнати має поле `activity`: `quiz`, `poll`, `board`, `drawing`, `words` або `wheel`. Від нього залежать решта полів.
 
 ## HTTP
 
@@ -277,6 +281,8 @@
 |---|---|---|---|
 | `POST /sessions` | власник | `{ activity: "poll" }` або `{ activity: "board" }` | `201 { id }` |
 | `POST /sessions` | власник | `{ activity: "drawing", laps }`, `laps` 1 або 2: скільки разів малює кожен | `201 { id }` |
+| `POST /sessions` | власник | `{ activity: "words", topic }`, `topic` до 300 символів | `201 { id }` |
+| `POST /sessions` | власник | `{ activity: "wheel", options }`: порожній список або від 2 до 30 різних варіантів до 40 символів | `201 { id }` |
 | `POST /sessions` | власник | `{ activity: "quiz", quizId, questionCount, secondsPerQuestion, shuffleQuestions, shuffleOptions, showNames }` | `201 { id }` |
 | `POST /sessions/join` | учасник, без облікового запису | `{ code, name }` | `201 { participantKey }` |
 | `GET /?code=123456` | учасник | немає | сторінка учасника, цю адресу містить QR-код |
@@ -370,6 +376,28 @@
 - Бали: хто вгадав одразу, отримує 100, в останню мить — 50. Той, хто малює, отримує 25 за кожного, хто вгадав.
 - Завершений раунд записується в таблицю `drawing_rounds`, а бали — у `participants.score`.
 
+## Хмара слів
+
+| Подія | Напрям | Дані |
+|---|---|---|
+| `words:send` | учасник → сервер | `{ text }`, від 1 до 30 символів |
+| `words:remove` | ведучий → сервер | `{ sessionId, text }`, прибирає слово |
+
+- Учасник надсилає до 5 різних слів. Регістр і зайві пробіли не важать: «Радість» і «радість» — одне слово.
+- Стан містить `words: [{ text, count }]`, від найчастіших. Хто надіслав слово, не видно нікому. Учасник отримує лише `myWords`.
+- Прибране слово надіслати знову не можна: `word_removed`.
+- Команда `reveal` завершує збір, після неї `words:send` дає `words_closed`. Лише тоді слова записуються в `cloud_words`. Ведучий може прибрати слово й після завершення.
+- Помилки: `already_answered` (це слово учасник уже надіслав), `too_many_words`, `word_removed`, `words_closed`, `word_not_found`.
+
+## Колесо вибору
+
+- Якщо `options` порожній, на колесі учасники, які зараз на зв'язку.
+- Крутить лише ведучий командою `next`. Переможця вибирає сервер функцією `randomInt`, екрани лише показують анімацію.
+- `spin` у стані: `{ index, items, winner, elapsedMs }` або `null`. `items` — знімок колеса на початку обертання, `winner` — номер у ньому. `elapsedMs` дає змогу тому, хто підключився посередині, продовжити анімацію з правильного місця.
+- Обертання триває 5 с, повторна команда в цей час дає `wrong_phase`. Менше двох варіантів — `not_enough_players`.
+- Учасник отримує `isMe: true`, якщо випало його ім'я.
+- Результати не зберігаються, тому в минулих іграх колеса немає.
+
 ## Великий екран
 
 Дія `{ type: "show_session" }` показує на пристрої відкриту кімнату власника. Її надсилають з екрана ведучого або шаблону. Сховати кімнату можна тією самою дією, що й віджет: `show_widget` із `kind: "none"`.
@@ -389,7 +417,27 @@
 | `GET /sessions/:id/csv` | `200`, файл `text/csv`, лише для вікторини |
 | `GET /sessions/:id/polls` | `200 { polls: [{ text, options, counts }] }`, лише для голосування |
 | `GET /sessions/:id/drawing` | `200 { participants: [{ name, score, place }], rounds: [{ drawer, word, guessedCount }] }`, лише для «Вгадай малюнок» |
+| `GET /sessions/:id/words` | `200 { name, words: [{ text, count }] }`, лише для хмари слів |
+| `DELETE /sessions/:id` | `204`. Назавжди видаляє кімнату з учасниками, відповідями й словами. Відкриту кімнату треба спершу закрити |
 
 - `participants`: `{ name, score, place }`, від найкращого результату.
 - `questions`: `{ text, correctAnswer, correctCount }`, лише поставлені питання. Хто не відповів, не входить до `correctCount`.
 - CSV: UTF-8 з позначкою кодування, стовпці через крапку з комою. Рядок на учасника, стовпець на питання, останній рядок містить правильні відповіді. Перед текстом, що починається з `=`, `+`, `-`, `@`, стоїть апостроф.
+
+# ШІ-помічник
+
+Схеми: `shared/src/assistant.ts`, код: `server/src/assistant.ts`. Обидва запити потребують входу власника.
+
+| Запит | Дані | Успішна відповідь |
+|---|---|---|
+| `GET /assistant` | немає | `200 { enabled }`: чи є на сервері ключ |
+| `POST /assistant/questions` | `{ topic, count }`, тема до 200 символів, від 1 до 10 питань | `200 { questions }`, у тому самому форматі, що й питання вікторини |
+
+- Запит нічого не зберігає: застосунок відкриває питання в редакторі, і людина їх перевіряє.
+- Кожне питання проходить ту саму схему, що й написане вручну. Невдалі сервер відкидає.
+- Обмеження: 5 запитів за хвилину з однієї адреси та 50 на добу на весь сервер.
+- Помилки: `assistant_disabled` (404, немає ключа), `assistant_limit` (429), `assistant_failed` (502).
+
+# Файл шаблону
+
+Застосунок зберігає шаблон у JSON: `format: "kimnata-template"`, `version: 1`. Замість номерів пристроїв у ньому лише їхні назви, розкладу немає. Номери програм і файлів лишаються, але діють лише на тому самому ПК, тому на іншому застосунок попереджає, скільки дій треба замінити. Під час імпорту людина вибирає власний пристрій для кожного пристрою з файлу, а сервер перевіряє результат як звичайний новий шаблон.

@@ -19,6 +19,8 @@ const widgetColors = {
 enum _Kind {
   clock('Годинник'),
   timer('Таймер'),
+  calendar('Календар'),
+  weather('Погода'),
   photo('Фото');
 
   const _Kind(this.label);
@@ -53,6 +55,7 @@ class _WidgetFormState extends State<WidgetForm> {
   late WidgetSize _size = widget.initial.size;
   int _color = ScreenWidget.defaultClock.color;
   final _minutes = TextEditingController(text: '10');
+  final _city = TextEditingController();
   String? _fileId;
 
   @override
@@ -66,6 +69,13 @@ class _WidgetFormState extends State<WidgetForm> {
         _kind = _Kind.timer;
         _color = color;
         _minutes.text = '${(seconds / 60).ceil()}';
+      case CalendarWidget(:final color):
+        _kind = _Kind.calendar;
+        _color = color;
+      case WeatherWidget(:final city, :final color):
+        _kind = _Kind.weather;
+        _color = color;
+        _city.text = city;
       case PhotoWidget(:final fileId):
         _kind = _Kind.photo;
         _fileId = fileId;
@@ -82,6 +92,21 @@ class _WidgetFormState extends State<WidgetForm> {
         if (minutes * 60 > TimerWidget.maxSeconds) return null;
         return TimerWidget(
           seconds: minutes * 60,
+          color: _color,
+          background: _background,
+          size: _size,
+        );
+      case _Kind.calendar:
+        return CalendarWidget(
+          color: _color,
+          background: _background,
+          size: _size,
+        );
+      case _Kind.weather:
+        final city = _city.text.trim();
+        if (!WeatherWidget.isCity(city)) return null;
+        return WeatherWidget(
+          city: city,
           color: _color,
           background: _background,
           size: _size,
@@ -105,6 +130,7 @@ class _WidgetFormState extends State<WidgetForm> {
   @override
   void dispose() {
     _minutes.dispose();
+    _city.dispose();
     super.dispose();
   }
 
@@ -132,6 +158,17 @@ class _WidgetFormState extends State<WidgetForm> {
             decoration: InputDecoration(
               labelText: 'Хвилин',
               errorText: value == null ? 'Ціле число від 1 до 1440' : null,
+            ),
+          ),
+        if (_kind == _Kind.weather)
+          TextField(
+            controller: _city,
+            maxLength: 60,
+            onChanged: (_) => _change(() {}),
+            decoration: InputDecoration(
+              labelText: 'Місто',
+              helperText: 'Серверу потрібен інтернет',
+              errorText: value == null ? 'Напишіть назву міста' : null,
             ),
           ),
         if (_kind == _Kind.photo)

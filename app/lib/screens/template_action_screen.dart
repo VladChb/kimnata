@@ -168,7 +168,7 @@ class _TemplateActionScreenState extends State<TemplateActionScreen> {
                     // Програми й файли в кожного ПК свої.
                     if (id != _deviceId) {
                       _launch = null;
-                      if (_widget is! ClockWidget && _widget is! TimerWidget) {
+                      if (_widget == null || _widget is PhotoWidget) {
                         _widget = ScreenWidget.defaultClock;
                       }
                     }

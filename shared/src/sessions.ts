@@ -1,7 +1,10 @@
 import { z } from "zod";
 import { optionsSchema, questionTextSchema } from "./quizzes.ts";
 
-export type Activity = "quiz" | "poll" | "board" | "drawing";
+export type Activity = "quiz" | "poll" | "board" | "drawing" | "words" | "wheel";
+
+// Скільки крутиться колесо вибору. Результат сервер знає одразу.
+export const SPIN_MS = 5000;
 
 // Налаштування вікторини, яку відкриває ведучий.
 const openQuizSchema = z.strictObject({
@@ -24,6 +27,17 @@ export const openSessionSchema = z.discriminatedUnion("activity", [
   z.strictObject({ activity: z.literal("board") }),
   // «Вгадай малюнок»: скільки разів малює кожен учасник.
   z.strictObject({ activity: z.literal("drawing"), laps: z.int().min(1).max(2) }),
+  // Хмара слів: про що питає ведучий.
+  z.strictObject({ activity: z.literal("words"), topic: questionTextSchema }),
+  // Колесо вибору. Порожній список: випадає хтось з учасників.
+  z.strictObject({
+    activity: z.literal("wheel"),
+    options: z
+      .array(z.string().trim().min(1).max(40))
+      .max(30)
+      .refine((options) => options.length !== 1)
+      .refine((options) => new Set(options.map((option) => option.toLowerCase())).size === options.length),
+  }),
 ]);
 
 export type OpenQuizInput = z.infer<typeof openQuizSchema>;
@@ -66,6 +80,18 @@ export const guessSchema = z.strictObject({
     .refine((text) => !/\p{Cc}/u.test(text)),
 });
 
+// Слово для хмари. Може бути й коротка фраза.
+const wordSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(30)
+  .refine((text) => !/\p{Cc}/u.test(text));
+
+export const sendWordSchema = z.strictObject({ text: wordSchema });
+// Ведучий прибирає невдале слово.
+export const removeWordSchema = z.strictObject({ sessionId: z.uuid(), text: wordSchema });
+
 const pollSchema = z.strictObject({ text: questionTextSchema, options: optionsSchema });
 
 export type PollInput = z.infer<typeof pollSchema>;
@@ -82,11 +108,11 @@ export const voteSchema = z.strictObject({
 export const controlSchema = z.strictObject({
   sessionId: z.uuid(),
   command: z.enum([
-    "next", // почати або перейти до наступного питання чи підсумку
+    "next", // почати або перейти до наступного питання чи підсумку, крутити колесо
     "pause",
     "resume",
     "extend", // додати 15 секунд
-    "reveal", // завершити питання, не чекаючи на час, або голосування
+    "reveal", // завершити питання, не чекаючи на час, голосування або хмару слів
     "close",
   ]),
 });
@@ -292,12 +318,105 @@ export interface HostDrawingState {
   round: RoundState | null;
 }
 
+// Слово і скільки учасників його надіслали.
+export interface CloudWord {
+  text: string;
+  count: number;
+}
+
+// Учасник бачить лише власні слова, а вся хмара на великому екрані.
+export interface GuestWordsState {
+  activity: "words";
+  name: string;
+  participantCount: number;
+  topic: string;
+  // false, коли ведучий завершив збір слів.
+  isOpen: boolean;
+  myWords: string[];
+  maxWords: number;
+}
+
+export interface ScreenWordsState {
+  activity: "words";
+  code: string;
+  topic: string;
+  isOpen: boolean;
+  people: { name: string; hasAnswered: boolean }[];
+  // Найчастіші перші.
+  words: CloudWord[];
+}
+
+export interface HostWordsState {
+  activity: "words";
+  id: string;
+  code: string;
+  topic: string;
+  isOpen: boolean;
+  participants: { name: string; online: boolean; hasAnswered: boolean }[];
+  words: CloudWord[];
+}
+
+// Останній запуск колеса.
+export interface SpinState {
+  index: number;
+  items: string[];
+  // Номер варіанта, який випав.
+  winner: number;
+  // Скільки минуло від запуску. Хто зайшов пізніше, бачить одразу результат.
+  elapsedMs: number;
+}
+
+export interface GuestWheelState {
+  activity: "wheel";
+  name: string;
+  participantCount: number;
+  spin: SpinState | null;
+  // Чи випав сам учасник.
+  isMe: boolean;
+}
+
+export interface ScreenWheelState {
+  activity: "wheel";
+  code: string;
+  people: { name: string; hasAnswered: boolean }[];
+  // Що буде на колесі наступного разу.
+  items: string[];
+  spin: SpinState | null;
+}
+
+export interface HostWheelState {
+  activity: "wheel";
+  id: string;
+  code: string;
+  participants: { name: string; online: boolean }[];
+  items: string[];
+  spin: SpinState | null;
+}
+
 // Подія session:state для учасника.
-export type GuestState = GuestQuizState | GuestPollState | GuestBoardState | GuestDrawingState;
+export type GuestState =
+  | GuestQuizState
+  | GuestPollState
+  | GuestBoardState
+  | GuestDrawingState
+  | GuestWordsState
+  | GuestWheelState;
 // Подія session:screen для великого екрана.
-export type ScreenState = ScreenQuizState | ScreenPollState | ScreenBoardState | ScreenDrawingState;
+export type ScreenState =
+  | ScreenQuizState
+  | ScreenPollState
+  | ScreenBoardState
+  | ScreenDrawingState
+  | ScreenWordsState
+  | ScreenWheelState;
 // Подія session:state для ведучого.
-export type HostState = HostQuizState | HostPollState | HostBoardState | HostDrawingState;
+export type HostState =
+  | HostQuizState
+  | HostPollState
+  | HostBoardState
+  | HostDrawingState
+  | HostWordsState
+  | HostWheelState;
 
 export const sessionParamsSchema = z.strictObject({ id: z.uuid() });
 
@@ -333,6 +452,12 @@ export interface DrawingResult {
   rounds: { drawer: string; word: string; guessedCount: number }[];
 }
 
+// Завершена хмара слів.
+export interface WordsResult {
+  name: string;
+  words: CloudWord[];
+}
+
 export type SessionError =
   | "invalid_data"
   | "forbidden"
@@ -346,7 +471,11 @@ export type SessionError =
   | "board_full" // на дошці забагато ліній або лінія задовга
   | "nothing_to_undo"
   | "too_many_events"
-  | "not_enough_players" // для «Вгадай малюнок» потрібно щонайменше двоє
+  | "not_enough_players" // для «Вгадай малюнок» і колеса потрібно щонайменше двоє
+  | "words_closed"
+  | "word_removed" // це слово ведучий уже прибрав
+  | "word_not_found"
+  | "too_many_words"
   | "wrong_guess";
 
 export type SessionReply = { ok: true } | { ok: false; error: SessionError };

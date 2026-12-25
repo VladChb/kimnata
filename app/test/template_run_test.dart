@@ -47,6 +47,12 @@ class FakeConnection extends RoomConnection {
   }
 
   @override
+  Future<String?> removeWord(String id, String text) async {
+    calls.add('remove $id $text');
+    return error;
+  }
+
+  @override
   Future<void> sendAction(String deviceId, DeviceAction action) async =>
       calls.add('${action.toJson()['type']} $deviceId');
 

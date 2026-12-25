@@ -1,4 +1,6 @@
 import 'poll.dart';
+import 'wheel_spin.dart';
+import 'word_cloud.dart';
 
 enum RoomPhase { lobby, question, reveal, finished }
 
@@ -123,6 +125,8 @@ sealed class HostedRoom {
     {'activity': 'poll'} => HostedPoll.tryParse(json),
     {'activity': 'board'} => HostedBoard.tryParse(json),
     {'activity': 'drawing'} => HostedDrawing.tryParse(json),
+    {'activity': 'words'} => HostedWords.tryParse(json),
+    {'activity': 'wheel'} => HostedWheel.tryParse(json),
     _ => null,
   };
 }
@@ -231,7 +235,109 @@ class HostedDrawing extends HostedRoom {
   }
 }
 
+/// Учасник без балів і відповідей: на дошці та біля колеса.
 typedef BoardPerson = ({String name, bool isOnline});
+
+List<BoardPerson> _parsePeople(List<Object?> items) => [
+  for (final item in items)
+    if (item case {'name': final String name, 'online': final bool isOnline})
+      (name: name, isOnline: isOnline),
+];
+
+List<PollVoter> _parseVoters(List<Object?> items) => [
+  for (final item in items)
+    if (item case {
+      'name': final String name,
+      'online': final bool isOnline,
+      'hasAnswered': final bool hasVoted,
+    })
+      (name: name, isOnline: isOnline, hasVoted: hasVoted),
+];
+
+/// Хмара слів. Хто яке слово надіслав, не знає й ведучий.
+class HostedWords extends HostedRoom {
+  const HostedWords({
+    required super.id,
+    required super.code,
+    required this.topic,
+    required this.isOpen,
+    required this.participants,
+    required this.words,
+  });
+
+  final String topic;
+
+  /// false, коли збір слів завершено.
+  final bool isOpen;
+  final List<PollVoter> participants;
+
+  /// Найчастіші перші.
+  final List<CloudWord> words;
+
+  @override
+  String get title => 'Хмара слів';
+
+  static HostedWords? tryParse(Object? json) {
+    if (json case {
+      'id': final String id,
+      'code': final String code,
+      'topic': final String topic,
+      'isOpen': final bool isOpen,
+      'participants': final List<Object?> participants,
+      'words': final Object? words,
+    }) {
+      return HostedWords(
+        id: id,
+        code: code,
+        topic: topic,
+        isOpen: isOpen,
+        participants: _parseVoters(participants),
+        words: parseWords(words),
+      );
+    }
+    return null;
+  }
+}
+
+class HostedWheel extends HostedRoom {
+  const HostedWheel({
+    required super.id,
+    required super.code,
+    required this.participants,
+    required this.items,
+    required this.spin,
+  });
+
+  final List<BoardPerson> participants;
+
+  /// Що буде на колесі наступного разу.
+  final List<String> items;
+
+  /// null, доки колесо не крутили.
+  final WheelSpin? spin;
+
+  @override
+  String get title => 'Колесо вибору';
+
+  static HostedWheel? tryParse(Object? json) {
+    if (json case {
+      'id': final String id,
+      'code': final String code,
+      'participants': final List<Object?> participants,
+      'items': final List<Object?> items,
+      'spin': final Object? spin,
+    }) {
+      return HostedWheel(
+        id: id,
+        code: code,
+        participants: _parsePeople(participants),
+        items: items.whereType<String>().toList(),
+        spin: WheelSpin.tryParse(spin),
+      );
+    }
+    return null;
+  }
+}
 
 /// Спільна дошка. Сам малюнок приходить окремо, у RoomConnection.board.
 class HostedBoard extends HostedRoom {
@@ -255,11 +361,7 @@ class HostedBoard extends HostedRoom {
       return HostedBoard(
         id: id,
         code: code,
-        participants: [
-          for (final item in participants)
-            if (item case {'name': final String name, 'online': final bool on})
-              (name: name, isOnline: on),
-        ],
+        participants: _parsePeople(participants),
       );
     }
     return null;
@@ -294,15 +396,7 @@ class HostedPoll extends HostedRoom {
       return HostedPoll(
         id: id,
         code: code,
-        participants: [
-          for (final item in participants)
-            if (item case {
-              'name': final String name,
-              'online': final bool isOnline,
-              'hasAnswered': final bool hasVoted,
-            })
-              (name: name, isOnline: isOnline, hasVoted: hasVoted),
-        ],
+        participants: _parseVoters(participants),
         poll: Poll.tryParse(poll),
       );
     }

@@ -15,7 +15,10 @@ import {
   joinSchema,
   openSessionSchema,
   pollStartSchema,
+  removeWordSchema,
+  sendWordSchema,
   voteSchema,
+  type CloudWord,
   type JoinReply,
   type OpenSessionInput,
   type SessionReply,
@@ -36,6 +39,8 @@ import { listQuizzes } from "./quizzes.ts";
 import { controllersOf, type RelayServer } from "./relay.ts";
 import type { Room, RoomInfo } from "./room.ts";
 import { createSecret, hashSecret } from "./secrets.ts";
+import { WheelRoom } from "./wheel-room.ts";
+import { WordsRoom } from "./words-room.ts";
 
 // Забуту кімнату сервер закриває сам.
 const MAX_AGE_MS = 6 * 60 * 60 * 1000;
@@ -164,6 +169,21 @@ export function createSessions(io: RelayServer, db: pg.Pool) {
     });
   }
 
+  // Ведучий міг прибрати слово вже після завершення, тому список замінюємо повністю.
+  function saveWords(sessionId: string, words: CloudWord[]): Promise<void> {
+    return withTransaction(db, async (client) => {
+      await client.query("UPDATE sessions SET asked_count = 1 WHERE id = $1", [sessionId]);
+      await client.query("DELETE FROM cloud_words WHERE session_id = $1", [sessionId]);
+      for (const { text, count } of words) {
+        await client.query("INSERT INTO cloud_words (session_id, word, count) VALUES ($1, $2, $3)", [
+          sessionId,
+          text,
+          count,
+        ]);
+      }
+    });
+  }
+
   function sendToHost(room: Room): void {
     const { userId } = room.info;
     io.to(controllersOf(userId)).emit("session:state", { session: room.hostState() });
@@ -262,6 +282,16 @@ export function createSessions(io: RelayServer, db: pg.Pool) {
       if (typeof ack === "function") ack(reply);
     });
 
+    socket.on("words:send", (data: unknown, ack: unknown) => {
+      const word = sendWordSchema.safeParse(data);
+      const reply: SessionReply = !word.success
+        ? { ok: false, error: "invalid_data" }
+        : room instanceof WordsRoom
+          ? room.send(participantId, word.data.text)
+          : { ok: false, error: "wrong_activity" };
+      if (typeof ack === "function") ack(reply);
+    });
+
     handleBoard(socket, () => (hasBoard(room) && rooms.has(room.info.id) ? room : undefined), participantId);
   });
 
@@ -295,6 +325,21 @@ export function createSessions(io: RelayServer, db: pg.Pool) {
       return room instanceof PollRoom ? room.start(poll) : { ok: false, error: "wrong_activity" };
     }
 
+    function removeWord(data: unknown): SessionReply {
+      if (client.role !== "controller") return { ok: false, error: "forbidden" };
+      const event = removeWordSchema.safeParse(data);
+      if (!event.success) return { ok: false, error: "invalid_data" };
+      const room = findOwn(event.data.sessionId);
+      if (!room) return { ok: false, error: "session_not_found" };
+      return room instanceof WordsRoom
+        ? room.removeWord(event.data.text)
+        : { ok: false, error: "wrong_activity" };
+    }
+
+    socket.on("words:remove", (data: unknown, ack: unknown) => {
+      const reply = removeWord(data);
+      if (typeof ack === "function") ack(reply);
+    });
     socket.on("session:control", (data: unknown, ack: unknown) => {
       const reply = control(data);
       if (typeof ack === "function") ack(reply);
@@ -358,26 +403,38 @@ export function createSessions(io: RelayServer, db: pg.Pool) {
         sendToGuests(room, participantId);
       };
       const drew = (change: BoardChange) => sendBoardChange(info, change);
-      const room =
-        input.activity === "board"
-          ? new BoardRoom(info, changed, drew)
-          : input.activity === "drawing"
-          ? new DrawingGameRoom(
-              { ...info, laps: input.laps },
-              { changed, drew, roundEnded: (round) => save(() => saveRound(id, round)) },
-            )
-          : input.activity === "quiz" && quiz
-          ? new QuizRoom(
+      function createRoom(): Room {
+        switch (input.activity) {
+          case "quiz":
+            return new QuizRoom(
               {
                 ...info,
-                quizName: quiz.name,
+                // Якщо вікторини немає, вище вже повернули quiz_not_found.
+                quizName: quiz!.name,
                 secondsPerQuestion: input.secondsPerQuestion,
                 showNames: input.showNames,
               },
-              prepareQuestions(quiz.questions, input),
+              prepareQuestions(quiz!.questions, input),
               { changed, revealed: (index, answers) => save(() => saveAnswers(id, index, answers)) },
-            )
-          : new PollRoom(info, changed, (poll) => save(() => savePoll(id, poll)));
+            );
+          case "poll":
+            return new PollRoom(info, changed, (poll) => save(() => savePoll(id, poll)));
+          case "board":
+            return new BoardRoom(info, changed, drew);
+          case "drawing":
+            return new DrawingGameRoom(
+              { ...info, laps: input.laps },
+              { changed, drew, roundEnded: (round) => save(() => saveRound(id, round)) },
+            );
+          case "words":
+            return new WordsRoom({ ...info, topic: input.topic }, changed, (words) =>
+              save(() => saveWords(id, words)),
+            );
+          case "wheel":
+            return new WheelRoom({ ...info, options: input.options }, changed);
+        }
+      }
+      const room = createRoom();
       const expiry = setTimeout(() => close(room), MAX_AGE_MS);
       // Займаємо місце до запиту в базу, щоб два швидкі натискання не відкрили дві кімнати.
       rooms.set(id, { room, expiry });
@@ -428,6 +485,9 @@ export function createSessions(io: RelayServer, db: pg.Pool) {
       members.set(hashSecret(participantKey), { room, participantId });
       return { participantKey };
     },
+
+    // Чи відкрита зараз ця кімната власника.
+    isOpen: (userId: string, id: string) => rooms.get(id)?.room.info.userId === userId,
 
     // Перед зупинкою сервера.
     closeAll(): void {

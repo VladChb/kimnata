@@ -4,6 +4,7 @@ import '../account.dart';
 import '../api_client.dart';
 import '../error_text.dart';
 import '../room_connection.dart';
+import 'device_dialogs.dart';
 import 'host_screen.dart';
 import 'quizzes_screen.dart';
 import 'session_history_screen.dart';
@@ -51,7 +52,23 @@ class _ActivitiesScreenState extends State<ActivitiesScreen> {
     if (laps != null) await _open('drawing', laps: laps);
   }
 
-  Future<void> _open(String activity, {int? laps}) async {
+  Future<void> _openWords() async {
+    final topic = await askWordsTopic(context);
+    if (topic != null) await _open('words', topic: topic);
+  }
+
+  Future<void> _openWheel() async {
+    final options = await askWheelOptions(context);
+    if (options != null) await _open('wheel', options: options);
+  }
+
+  Future<void> _open(
+    String activity, {
+    int? laps,
+    String? topic,
+    List<String>? options,
+  }) async {
+    if (!mounted) return;
     setState(() {
       _isOpening = true;
       _error = null;
@@ -63,6 +80,8 @@ class _ActivitiesScreenState extends State<ActivitiesScreen> {
         token,
         activity,
         laps: laps,
+        topic: topic,
+        options: options,
       );
     } on ApiException catch (exception) {
       if (!mounted) return;
@@ -135,6 +154,24 @@ class _ActivitiesScreenState extends State<ActivitiesScreen> {
               trailing: const Icon(Icons.chevron_right),
               enabled: !_isOpening,
               onTap: _openDrawing,
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.cloud),
+              title: const Text('Хмара слів'),
+              subtitle: const Text('Частіші слова більші на екрані'),
+              trailing: const Icon(Icons.chevron_right),
+              enabled: !_isOpening,
+              onTap: _openWords,
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.casino),
+              title: const Text('Колесо вибору'),
+              subtitle: const Text('Випадковий учасник або варіант'),
+              trailing: const Icon(Icons.chevron_right),
+              enabled: !_isOpening,
+              onTap: _openWheel,
             ),
             if (error != null) Text(error, textAlign: TextAlign.center),
             const SizedBox(height: 24),

@@ -4,22 +4,14 @@ import '../board.dart';
 import '../hosted_room.dart';
 import '../poll.dart';
 import '../qr_code.dart';
+import '../room_colors.dart';
 import '../screen_room.dart';
 import '../server_url.dart';
+import '../wheel_spin.dart';
+import '../word_cloud.dart';
 import 'board_canvas.dart';
 import 'room_timer_text.dart';
-
-const _ink = Color(0xFF1B1030);
-
-/// Кольори варіантів ті самі, що й на сторінці учасника.
-const _colors = [
-  Color(0xFFF0765A),
-  Color(0xFFFFC04D),
-  Color(0xFF7CC3E3),
-  Color(0xFFCFC4E8),
-  Color(0xFFFFE9D2),
-  Color(0xFFFFC58F),
-];
+import 'wheel_view.dart';
 
 /// Великий екран кімнати: вхід, питання, рейтинг і фігури учасників.
 class BigScreenView extends StatelessWidget {
@@ -75,6 +67,8 @@ class BigScreenView extends StatelessWidget {
                         child: switch (room) {
                           ScreenBoard() ||
                           ScreenPoll(poll: null) ||
+                          ScreenWords(words: []) ||
+                          ScreenWheel(spin: null) ||
                           ScreenDrawing(phase: DrawingPhase.lobby) ||
                           ScreenQuiz(
                             phase: RoomPhase.lobby,
@@ -85,6 +79,9 @@ class BigScreenView extends StatelessWidget {
                             'Гру завершено',
                           ),
                           ScreenPoll(:final poll?) => _buildPoll(unit, poll),
+                          ScreenWords(:final words) => _buildWords(unit, words),
+                          ScreenWheel(:final items, :final spin?) =>
+                            _buildWheel(unit, items, spin),
                           final ScreenQuiz quiz
                               when quiz.phase == RoomPhase.finished =>
                             _buildRanking(
@@ -107,7 +104,8 @@ class BigScreenView extends StatelessWidget {
                             for (final (index, person) in room.people.indexed)
                               _Person(
                                 person: person,
-                                color: _colors[index % _colors.length],
+                                color:
+                                    optionColors[index % optionColors.length],
                                 isHandUp: person.hasAnswered && _isAsking,
                                 unit: unit,
                               ),
@@ -129,8 +127,9 @@ class BigScreenView extends StatelessWidget {
   bool get _isAsking => switch (room) {
     ScreenQuiz(:final phase) => phase == RoomPhase.question,
     ScreenPoll(:final poll) => poll?.isOpen ?? false,
-    ScreenBoard() => false,
+    ScreenBoard() || ScreenWheel() => false,
     ScreenDrawing(:final phase) => phase == DrawingPhase.drawing,
+    ScreenWords(:final isOpen) => isOpen,
   };
 
   /// На початку код уже є великими цифрами, а після фіналу він не потрібен.
@@ -138,8 +137,9 @@ class BigScreenView extends StatelessWidget {
     ScreenQuiz(:final phase) =>
       phase == RoomPhase.question || phase == RoomPhase.reveal,
     ScreenPoll(:final poll) => poll != null,
-    ScreenBoard() => _isDrawing,
-    ScreenDrawing() => _isDrawing,
+    ScreenBoard() || ScreenDrawing() => _isDrawing,
+    ScreenWords(:final words) => words.isNotEmpty,
+    ScreenWheel(:final spin) => spin != null,
   };
 
   /// Код видно й під час гри, бо зайти можна до останнього питання.
@@ -203,6 +203,33 @@ class BigScreenView extends StatelessWidget {
     );
   }
 
+  /// Що частіше слово, то воно більше.
+  Widget _buildWords(double unit, List<CloudWord> words) => Wrap(
+    alignment: WrapAlignment.center,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    spacing: unit * 3,
+    runSpacing: unit,
+    children: [
+      for (final (index, word) in words.indexed)
+        Text(
+          word.text,
+          style: TextStyle(
+            color: optionColors[index % optionColors.length],
+            fontSize: unit * (4 + 9 * wordWeight(word.count, words)),
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+    ],
+  );
+
+  Widget _buildWheel(double unit, List<String> items, WheelSpin spin) =>
+      WheelView(
+        items: items,
+        spin: spin,
+        size: unit * 56,
+        resultStyle: TextStyle(fontSize: unit * 6, fontWeight: FontWeight.w600),
+      );
+
   Widget _buildPoll(double unit, Poll poll) {
     final counts = poll.counts;
     final votedCount = room.people.where((p) => p.hasAnswered).length;
@@ -219,7 +246,7 @@ class BigScreenView extends StatelessWidget {
           if (counts == null)
             _Option(
               text: option,
-              color: _colors[index % _colors.length],
+              color: optionColors[index % optionColors.length],
               count: null,
               isCorrect: false,
               unit: unit,
@@ -227,7 +254,7 @@ class BigScreenView extends StatelessWidget {
           else
             _PollBar(
               text: option,
-              color: _colors[index % _colors.length],
+              color: optionColors[index % optionColors.length],
               count: counts[index],
               total: poll.total,
               unit: unit,
@@ -274,7 +301,7 @@ class BigScreenView extends StatelessWidget {
         for (final (index, option) in question.options.indexed)
           _Option(
             text: option,
-            color: _colors[index % _colors.length],
+            color: optionColors[index % optionColors.length],
             count: result?.counts[index],
             isCorrect: result?.correctOption == index,
             unit: unit,
@@ -311,12 +338,12 @@ class BigScreenView extends StatelessWidget {
                 vertical: unit * 1.5,
               ),
               decoration: BoxDecoration(
-                color: _colors[index % _colors.length],
+                color: optionColors[index % optionColors.length],
                 borderRadius: BorderRadius.circular(unit * 3),
               ),
               child: DefaultTextStyle.merge(
                 style: TextStyle(
-                  color: _ink,
+                  color: inkColor,
                   fontSize: unit * (place == 1 ? 6 : 4.5),
                   fontWeight: FontWeight.w600,
                 ),
@@ -381,7 +408,7 @@ class _Option extends StatelessWidget {
         ),
         child: DefaultTextStyle.merge(
           style: TextStyle(
-            color: _ink,
+            color: inkColor,
             fontSize: unit * 4.2,
             fontWeight: FontWeight.w600,
           ),
@@ -392,7 +419,7 @@ class _Option extends StatelessWidget {
               if (isCorrect)
                 Icon(
                   Icons.check_circle,
-                  color: _ink,
+                  color: inkColor,
                   size: unit * 5,
                   semanticLabel: 'Правильна відповідь',
                 ),
@@ -514,7 +541,7 @@ class _PersonPainter extends CustomPainter {
       isHandUp ? const Offset(88, 18) : const Offset(84, 92),
       arm,
     );
-    final eye = Paint()..color = _ink;
+    final eye = Paint()..color = inkColor;
     canvas.drawCircle(const Offset(43, 29), 2.6, eye);
     canvas.drawCircle(const Offset(57, 29), 2.6, eye);
   }

@@ -23,6 +23,13 @@ String errorText(String code) => switch (code) {
   'too_many_events' => 'забагато дій за раз, малюйте трохи повільніше',
   'not_enough_players' => 'потрібно щонайменше двоє учасників',
   'wrong_guess' => 'не вгадали',
+  'word_not_found' => 'цього слова вже немає',
+  // Погода й ШІ-помічник
+  'city_not_found' => 'такого міста не знайдено',
+  'weather_unavailable' => 'погода недоступна, перевірте інтернет на сервері',
+  'assistant_disabled' => 'на сервері немає ключа для ШІ-помічника',
+  'assistant_limit' => 'на сьогодні запити до ШІ вичерпано',
+  'assistant_failed' => 'ШІ не відповів, змініть тему або спробуйте пізніше',
   'template_empty' => 'у шаблоні не лишилося дій',
   'template_running' => 'шаблон уже виконується',
   'template_not_running' => 'шаблон уже завершився',

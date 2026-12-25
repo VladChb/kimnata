@@ -6,6 +6,7 @@ import '../device_action.dart';
 import '../error_text.dart';
 import '../hosted_room.dart';
 import '../room_connection.dart';
+import '../word_cloud.dart';
 import 'board_host_view.dart';
 import 'device_dialogs.dart';
 import 'drawing_host_view.dart';
@@ -15,6 +16,8 @@ import 'poll_host_view.dart';
 import 'room_invite.dart';
 import 'room_timer_text.dart';
 import 'summary_screen.dart';
+import 'wheel_host_view.dart';
+import 'words_host_view.dart';
 
 /// Екран ведучого: вхід учасників і хід вікторини чи голосування.
 /// Стан кімнати зберігає сервер, тому цей екран можна закрити й відкрити знову.
@@ -47,6 +50,14 @@ class _HostScreenState extends State<HostScreen> {
     final room = widget.connection.hostedRoom;
     if (room == null) return;
     final error = await widget.connection.controlRoom(room.id, command);
+    if (!mounted) return;
+    setState(
+      () => _error = error == null ? null : 'Помилка: ${errorText(error)}',
+    );
+  }
+
+  Future<void> _removeWord(HostedRoom room, CloudWord word) async {
+    final error = await widget.connection.removeWord(room.id, word.text);
     if (!mounted) return;
     setState(
       () => _error = error == null ? null : 'Помилка: ${errorText(error)}',
@@ -113,14 +124,21 @@ class _HostScreenState extends State<HostScreen> {
   );
 
   Future<void> _close(HostedRoom room) async {
-    // Після підсумку губити вже нічого.
-    final isFinished =
-        (room is HostedQuiz && room.phase == RoomPhase.finished) ||
-        (room is HostedDrawing && room.phase == DrawingPhase.finished);
-    final isBoard = room is HostedBoard;
-    if (!isFinished && !await confirmRoomClosing(context, isBoard: isBoard)) {
-      return;
-    }
+    final warning = switch (room) {
+      // Після підсумку губити вже нічого.
+      HostedQuiz(phase: RoomPhase.finished) ||
+      HostedDrawing(phase: DrawingPhase.finished) ||
+      HostedWords(isOpen: false) => null,
+      HostedBoard() =>
+        'Учасники вийдуть, а малюнок зникне. Збережіть PNG, якщо він потрібен.',
+      HostedWords() =>
+        'Учасники вийдуть, а слова зникнуть. '
+            'Щоб зберегти їх, спершу завершіть збір.',
+      HostedWheel() => 'Учасники вийдуть. Результати колеса не зберігаються.',
+      HostedQuiz() || HostedPoll() || HostedDrawing() =>
+        'Учасники вийдуть. Незавершене питання не збережеться.',
+    };
+    if (warning != null && !await confirmRoomClosing(context, warning)) return;
     await _send(RoomCommand.close);
   }
 
@@ -194,7 +212,18 @@ class _HostScreenState extends State<HostScreen> {
   List<Widget> _buildRoom(HostedRoom room) {
     final people = switch (room) {
       HostedQuiz() => _buildPlayers(room),
-      HostedPoll() => _buildVoters(room),
+      HostedPoll(:final participants, :final poll) => _buildVoters(
+        participants,
+        isAsked: poll != null,
+      ),
+      HostedWords(:final participants) => _buildVoters(
+        participants,
+        isAsked: true,
+      ),
+      HostedWheel(:final participants) => [
+        for (final person in participants)
+          _ParticipantTile(title: person.name, isOnline: person.isOnline),
+      ],
       HostedBoard() || HostedDrawing() => const <Widget>[],
     };
     return [
@@ -206,6 +235,21 @@ class _HostScreenState extends State<HostScreen> {
             serverUrl: widget.connection.serverUrl,
             onCreate: () => _createPoll(room),
             onFinish: () => _send(RoomCommand.reveal),
+          ),
+        ],
+        HostedWords() => [
+          WordsHostView(
+            room: room,
+            serverUrl: widget.connection.serverUrl,
+            onRemove: (word) => _removeWord(room, word),
+            onFinish: () => _send(RoomCommand.reveal),
+          ),
+        ],
+        HostedWheel() => [
+          WheelHostView(
+            room: room,
+            serverUrl: widget.connection.serverUrl,
+            onSpin: () => _send(RoomCommand.next),
           ),
         ],
         // Дошку й гру показують окремі екрани замість цього списку.
@@ -244,14 +288,15 @@ class _HostScreenState extends State<HostScreen> {
     ];
   }
 
-  List<Widget> _buildVoters(HostedPoll room) => [
-    for (final voter in room.participants)
-      _ParticipantTile(
-        title: voter.name,
-        isOnline: voter.isOnline,
-        hasAnswered: room.poll == null ? null : voter.hasVoted,
-      ),
-  ];
+  List<Widget> _buildVoters(List<PollVoter> voters, {required bool isAsked}) =>
+      [
+        for (final voter in voters)
+          _ParticipantTile(
+            title: voter.name,
+            isOnline: voter.isOnline,
+            hasAnswered: isAsked ? voter.hasVoted : null,
+          ),
+      ];
 
   List<Widget> _buildQuiz(HostedQuiz room) {
     final question = room.question;

@@ -157,6 +157,7 @@ class _ThisPcScreenState extends State<ThisPcScreen> {
           (final shown?, _) => WidgetView(
             widget: shown,
             photoPath: connection.shownPhotoPath,
+            loadWeather: connection.loadWeather,
           ),
           (_, final room?) => BigScreenView(
             room: room,

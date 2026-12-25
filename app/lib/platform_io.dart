@@ -86,6 +86,27 @@ Future<String?> pickLaunchPath(LaunchKind kind) async {
   return file?.path;
 }
 
+/// Читає вибраний файл JSON, не більший за [maxBytes].
+Future<Uint8List?> pickJsonFile(int maxBytes) async {
+  final file = await openFile(
+    acceptedTypeGroups: const [
+      XTypeGroup(
+        label: 'Шаблон Кімнати',
+        extensions: ['json'],
+        // Частина програм на Android не знає типу JSON.
+        mimeTypes: [
+          'application/json',
+          'text/plain',
+          'application/octet-stream',
+        ],
+      ),
+    ],
+  );
+  if (file == null) return null;
+  if (await file.length() > maxBytes) throw const FormatException();
+  return file.readAsBytes();
+}
+
 /// Вибирає фото на телефоні. Android дає лише тимчасову копію,
 /// тому переносимо її в папку застосунку.
 Future<String?> pickPhotoPath(LaunchKind _) async {

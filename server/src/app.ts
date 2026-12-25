@@ -3,6 +3,7 @@ import type { IncomingHttpHeaders } from "node:http";
 import Fastify from "fastify";
 import type pg from "pg";
 import { Server } from "socket.io";
+import { registerAssistant, type SuggestQuestions } from "./assistant.ts";
 import { registerAuth } from "./auth.ts";
 import { createAuthenticate } from "./clients.ts";
 import { listDevices, markDeviceSeen, registerDevices } from "./devices.ts";
@@ -16,6 +17,7 @@ import { createSessions, registerSessions } from "./sessions.ts";
 import { registerTemplateRunner } from "./template-runner.ts";
 import { startScheduler } from "./template-scheduler.ts";
 import { registerTemplates } from "./templates.ts";
+import { createWeather, registerWeather, type GetWeather } from "./weather.ts";
 
 interface AppOptions {
   db: pg.Pool;
@@ -31,6 +33,9 @@ interface AppOptions {
   // Тестам вони не потрібні.
   guestPage?: string;
   webApp?: string;
+  // Немає ключа — немає помічника, решта працює.
+  suggestQuestions?: SuggestQuestions | undefined;
+  getWeather?: GetWeather;
 }
 
 // Сторінку учасника й застосунок для браузера відкривають із цього самого сервера.
@@ -50,6 +55,8 @@ export function buildApp({
   pingTimeoutMs = 5_000,
   guestPage,
   webApp,
+  suggestQuestions,
+  getWeather = createWeather(),
 }: AppOptions) {
   const app = Fastify({ bodyLimit: 10_000 });
 
@@ -76,6 +83,7 @@ export function buildApp({
   );
   const runner = registerTemplateRunner(io, db, relay, deviceWaitMs);
   const sessions = createSessions(io, db);
+  registerWeather(io, getWeather);
   const scheduler = scheduleTimeZone && startScheduler(db, scheduleTimeZone, runner.start);
 
   app.get("/health", () => ({ status: "ok" }));
@@ -89,6 +97,7 @@ export function buildApp({
     registerQuizzes(scope, db);
     registerSessions(scope, db, sessions);
     registerSessionResults(scope, db, sessions);
+    registerAssistant(scope, db, suggestQuestions);
   });
 
   if (guestPage) registerGuestPage(app, guestPage);

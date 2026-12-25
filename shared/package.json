@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/protocol.ts",
+    "./assistant": "./src/assistant.ts",
     "./auth": "./src/auth.ts",
     "./board": "./src/board.ts",
     "./devices": "./src/devices.ts",
@@ -12,7 +13,8 @@
     "./pairing": "./src/pairing.ts",
     "./quizzes": "./src/quizzes.ts",
     "./sessions": "./src/sessions.ts",
-    "./templates": "./src/templates.ts"
+    "./templates": "./src/templates.ts",
+    "./weather": "./src/weather.ts"
   },
   "dependencies": {
     "zod": "^4.6.7"

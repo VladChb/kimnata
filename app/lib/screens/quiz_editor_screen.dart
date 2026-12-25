@@ -8,11 +8,20 @@ import 'quiz_question_screen.dart';
 
 /// Створює або змінює вікторину. Повертає true, якщо її збережено.
 class QuizEditorScreen extends StatefulWidget {
-  const QuizEditorScreen({super.key, required this.quiz, required this.onSave});
+  const QuizEditorScreen({
+    super.key,
+    required this.quiz,
+    required this.onSave,
+    this.isSuggested = false,
+  });
 
   /// null для нової. Вікторина з бібліотеки має питання, але не має номера.
   final Quiz? quiz;
   final Future<void> Function(Quiz quiz) onSave;
+
+  /// Питання запропонував ШІ. Їх немає ніде, крім цього екрана,
+  /// тому попереджаємо про вихід без збереження.
+  final bool isSuggested;
 
   @override
   State<QuizEditorScreen> createState() => _QuizEditorScreenState();
@@ -22,7 +31,7 @@ class _QuizEditorScreenState extends State<QuizEditorScreen> {
   late final _name = TextEditingController(text: widget.quiz?.name);
   late QuizCategory _category = widget.quiz?.category ?? QuizCategory.other;
   late final List<QuizQuestion> _questions = [...?widget.quiz?.questions];
-  bool _isChanged = false;
+  late bool _isChanged = widget.isSuggested;
   bool _isSaving = false;
   String? _error;
 

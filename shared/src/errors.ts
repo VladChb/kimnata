@@ -12,5 +12,8 @@ export type ApiErrorCode =
   | "session_not_found"
   | "session_full"
   | "name_taken"
+  | "assistant_disabled" // у .env немає ключа для ШІ-помічника
+  | "assistant_limit"
+  | "assistant_failed"
   | "too_many_attempts"
   | "internal_error";

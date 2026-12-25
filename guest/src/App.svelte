@@ -7,6 +7,8 @@
   import Question from "./Question.svelte";
   import Ranking from "./Ranking.svelte";
   import { Room } from "./room.svelte.ts";
+  import Wheel from "./Wheel.svelte";
+  import Words from "./Words.svelte";
   import { loadDeviceKey, loadTabKey } from "./saved-key.ts";
 
   const room = new Room();
@@ -50,6 +52,10 @@
     <Board {room} />
   {:else if data.activity === "drawing"}
     <Drawing {room} {data} />
+  {:else if data.activity === "words"}
+    <Words {room} {data} />
+  {:else if data.activity === "wheel"}
+    <Wheel {room} {data} />
   {:else if data.activity === "poll"}
     {#if data.poll}
       {#key data.poll.index}

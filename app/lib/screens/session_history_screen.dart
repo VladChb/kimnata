@@ -5,11 +5,13 @@ import '../api_client.dart';
 import '../error_text.dart';
 import '../last_seen_text.dart';
 import '../session_summary.dart';
+import 'device_dialogs.dart';
 import 'drawing_results_screen.dart';
 import 'poll_results_screen.dart';
 import 'summary_screen.dart';
+import 'words_results_screen.dart';
 
-/// Минулі вікторини, голосування й ігри «Вгадай малюнок», найновіші перші.
+/// Минулі вікторини, голосування, ігри й хмари слів, найновіші перші.
 class SessionHistoryScreen extends StatefulWidget {
   const SessionHistoryScreen({
     super.key,
@@ -35,20 +37,23 @@ class _SessionHistoryScreenState extends State<SessionHistoryScreen> {
     _load();
   }
 
-  Future<void> _load() async {
+  /// Виконує [change], якщо вона є, і завантажує свіжий список.
+  Future<void> _load([Future<void> Function()? change]) async {
     final Session(:serverUrl, :token) = widget.session;
     String? error;
-    List<PastSession>? sessions;
     try {
-      sessions = await widget.api.listSessions(serverUrl, token);
+      await change?.call();
+      _sessions = await widget.api.listSessions(serverUrl, token);
     } on ApiException catch (exception) {
       error = 'Помилка: ${errorText(exception.code)}';
     }
-    if (!mounted) return;
-    setState(() {
-      _sessions = sessions;
-      _error = error;
-    });
+    if (mounted) setState(() => _error = error);
+  }
+
+  Future<void> _remove(PastSession past) async {
+    if (!await confirmSessionRemoval(context, past.name)) return;
+    final Session(:serverUrl, :token) = widget.session;
+    await _load(() => widget.api.removeSession(serverUrl, token, past.id));
   }
 
   void _open(PastSession past) => Navigator.of(context).push(
@@ -60,6 +65,11 @@ class _SessionHistoryScreenState extends State<SessionHistoryScreen> {
           sessionId: past.id,
         ),
         'drawing' => DrawingResultsScreen(
+          api: widget.api,
+          session: widget.session,
+          sessionId: past.id,
+        ),
+        'words' => WordsResultsScreen(
           api: widget.api,
           session: widget.session,
           sessionId: past.id,
@@ -102,6 +112,7 @@ class _SessionHistoryScreenState extends State<SessionHistoryScreen> {
                 leading: Icon(switch (past.activity) {
                   'poll' => Icons.how_to_vote,
                   'drawing' => Icons.brush,
+                  'words' => Icons.cloud,
                   _ => Icons.quiz,
                 }),
                 title: Text(past.name),
@@ -109,7 +120,11 @@ class _SessionHistoryScreenState extends State<SessionHistoryScreen> {
                   '${dateTimeText(past.createdAt)} · '
                   'учасників: ${past.participantCount}',
                 ),
-                trailing: const Icon(Icons.chevron_right),
+                trailing: IconButton(
+                  tooltip: 'Видалити',
+                  onPressed: () => _remove(past),
+                  icon: const Icon(Icons.delete),
+                ),
                 onTap: () => _open(past),
               ),
           ],

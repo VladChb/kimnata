@@ -12,6 +12,8 @@ import type {
   HostDrawingState,
   HostPollState,
   HostQuizState,
+  HostState,
+  GuestWordsState,
   ScreenDrawingState,
   ScreenQuizState,
 } from "@kimnata/shared/sessions";
@@ -461,6 +463,108 @@ describe("кімната наживо", { skip }, () => {
     const player = await join(room.code, "Оля");
     assert.deepEqual(await player.guest.send("poll:vote", { pollIndex: 0, option: 0 }), wrong);
     assert.deepEqual(await room.host.send("poll:start", { sessionId: room.id, ...lunch }), wrong);
+  });
+
+  // Відкриває кімнату, якій вистачає одного запиту.
+  async function openSimple(body: object) {
+    const token = await addOwner();
+    const host = new Peer<HostState | null>(url, { token }, (data) => (data as { session: HostState | null }).session);
+    peers.push(host);
+    const opened = await post("/sessions", body, token);
+    assert.equal(opened.statusCode, 201);
+    await host.until(({ state }) => state);
+    const { id, code } = host.state!;
+    const control = (command: string) => host.send("session:control", { sessionId: id, command });
+    return { token, host, id, code, control };
+  }
+  const remove = (id: string, token: string) =>
+    app.inject({ method: "DELETE", url: `/sessions/${id}`, headers: { authorization: `Bearer ${token}` } });
+
+  test("хмара слів: слова переживають перезавантаження й лишаються в минулих іграх", async () => {
+    const { token, host, id, code, control } = await openSimple({ activity: "words", topic: "Настрій?" });
+    const key: string = (await post("/sessions/join", { code, name: "Оля" })).json().participantKey;
+    const connect = () => {
+      const guest = new Peer<GuestWordsState>(`${url}/guest`, { participantKey: key }, (state) => state as GuestWordsState);
+      peers.push(guest);
+      return guest;
+    };
+    const guest = connect();
+    await guest.until(({ state }) => state);
+    assert.deepEqual(await guest.send("words:send", { text: " Чудовий " }), { ok: true });
+    assert.deepEqual(await guest.send("words:send", { text: "зайве" }), { ok: true });
+    assert.deepEqual(await guest.send("words:send", { text: "я".repeat(31) }), { ok: false, error: "invalid_data" });
+    guest.socket.disconnect();
+    const again = connect();
+    await again.until(({ state }) => state?.myWords.length === 2);
+
+    // Прибрати слово може лише ведучий цієї кімнати.
+    const stranger = connectHost(await addOwner());
+    const event = { sessionId: id, text: "зайве" };
+    assert.deepEqual(await stranger.send("words:remove", event), { ok: false, error: "session_not_found" });
+    assert.deepEqual(await host.send("words:remove", event), { ok: true });
+    await control("reveal");
+
+    const result = { name: "Хмара слів: Настрій?", words: [{ text: "Чудовий", count: 1 }] };
+    assert.deepEqual((await get(`/sessions/${id}/words`, token)).json(), result);
+    assert.equal((await get(`/sessions/${id}/words`, await addOwner())).statusCode, 404);
+  });
+
+  test("колесо: учасника вибирає сервер, а один варіант відхиляється", async () => {
+    const { host, code, control } = await openSimple({ activity: "wheel", options: [] });
+    assert.deepEqual(await control("next"), { ok: false, error: "not_enough_players" });
+    await Promise.all([joinPoll(code, "Оля"), joinPoll(code, "Іван")]);
+    await host.until(({ state }) => state?.activity === "wheel" && state.items.length === 2);
+    assert.deepEqual(await control("next"), { ok: true });
+    await host.until(({ state }) => state?.activity === "wheel" && state.spin);
+    const owner = await addOwner();
+    for (const options of [["Одне"], ["Так", "так"], Array.from({ length: 31 }, (_, i) => `${i}`)]) {
+      assert.equal((await post("/sessions", { activity: "wheel", options }, owner)).statusCode, 400);
+    }
+  });
+
+  test("минулу гру видаляє лише власник, і разом із нею зникають імена та відповіді", async () => {
+    const { token, code, id, control } = await openRoom();
+    const olia = await join(code, "Оля");
+    await control("next");
+    await olia.guest.until(({ state }) => state?.phase === "question");
+    await olia.guest.send("quiz:answer", { questionIndex: 0, option: 0 });
+    await control("reveal");
+    // Відкриту кімнату видалити не можна.
+    const early = await remove(id, token);
+    assert.deepEqual([early.statusCode, early.json().error], [409, "session_active"]);
+    await control("close");
+
+    const participant = (await db.query("SELECT id FROM participants WHERE session_id = $1", [id])).rows[0].id;
+    assert.equal((await remove(id, await addOwner())).statusCode, 404);
+    assert.equal((await app.inject({ method: "DELETE", url: `/sessions/${id}` })).statusCode, 401);
+    assert.equal((await get(`/sessions/${id}/summary`, token)).statusCode, 200);
+
+    assert.equal((await remove(id, token)).statusCode, 204);
+    assert.equal((await remove(id, token)).statusCode, 404);
+    assert.deepEqual((await get("/sessions", token)).json().sessions, []);
+    for (const [table, column, value] of [
+      ["participants", "session_id", id],
+      ["answers", "participant_id", participant],
+    ]) {
+      assert.equal((await db.query(`SELECT 1 FROM ${table} WHERE ${column} = $1`, [value])).rowCount, 0);
+    }
+  });
+
+  test("погоду отримує лише пристрій", async () => {
+    await app.close();
+    app = buildApp({
+      db,
+      attemptsPerMinute: 20,
+      getWeather: async (city) => ({ ok: true, weather: { city, temperature: 1, min: 0, max: 2, code: 0, ageMs: 0 } }),
+    });
+    await app.listen({ port: 0, host: "127.0.0.1" });
+    url = `http://127.0.0.1:${(app.server.address() as AddressInfo).port}`;
+    const token = await addOwner();
+    const screen = await addScreen(token);
+    const reply = await screen.send("weather:get", { city: "Львів" });
+    assert.equal(reply.weather.city, "Львів");
+    assert.deepEqual(await screen.send("weather:get", { city: "" }), { ok: false, error: "invalid_data" });
+    assert.deepEqual(await screen.send("weather:get", { city: "Львів" }), { ok: false, error: "too_many_events" });
   });
 
   // Малюнок, який бачить з'єднання: увесь після підключення, далі зміни.

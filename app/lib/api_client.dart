@@ -11,6 +11,7 @@ import 'quiz.dart';
 import 'session_summary.dart';
 import 'template.dart';
 import 'template_run.dart';
+import 'word_cloud.dart';
 
 class ApiException implements Exception {
   const ApiException(this.code);
@@ -239,18 +240,26 @@ class ApiClient {
     },
   );
 
-  /// Відкриває голосування ('poll'), дошку ('board') чи «Вгадай малюнок».
+  /// Відкриває кімнату, якій не потрібна вікторина.
   /// [laps]: лише для «Вгадай малюнок», скільки разів малює кожен.
+  /// [topic]: лише для хмари слів. [options]: лише для колеса вибору.
   Future<void> openSimpleSession(
     String url,
     String token,
     String activity, {
     int? laps,
+    String? topic,
+    List<String>? options,
   }) => _send(
     'POST',
     '$url/sessions',
     token: token,
-    body: {'activity': activity, 'laps': ?laps},
+    body: {
+      'activity': activity,
+      'laps': ?laps,
+      'topic': ?topic,
+      'options': ?options,
+    },
   );
 
   /// Минулі вікторини й голосування, найновіші перші.
@@ -306,6 +315,61 @@ class ApiClient {
         (throw const ApiException('internal_error'));
   }
 
+  Future<WordsResult> loadWords(
+    String url,
+    String token,
+    String sessionId,
+  ) async {
+    final reply = await _send(
+      'GET',
+      '$url/sessions/$sessionId/words',
+      token: token,
+    );
+    return switch (reply) {
+      {'name': final String name, 'words': final Object? words} => (
+        name: name,
+        words: parseWords(words),
+      ),
+      _ => throw const ApiException('internal_error'),
+    };
+  }
+
+  /// Видаляє минулу гру разом з іменами й відповідями учасників.
+  Future<void> removeSession(String url, String token, String id) =>
+      _send('DELETE', '$url/sessions/$id', token: token);
+
+  /// Чи налаштовано на сервері ключ для ШІ-помічника.
+  Future<bool> isAssistantEnabled(String url, String token) async =>
+      switch (await _send('GET', '$url/assistant', token: token)) {
+        {'enabled': final bool isEnabled} => isEnabled,
+        _ => false,
+      };
+
+  /// Питання від ШІ. Їх ще не збережено.
+  Future<List<QuizQuestion>> suggestQuestions(
+    String url,
+    String token,
+    String topic,
+    int count,
+  ) async {
+    final response = await _fetch(
+      'POST',
+      '$url/assistant/questions',
+      token: token,
+      body: {'topic': topic, 'count': count},
+      // ШІ думає довше, ніж відповідає база. Сервер чекає на нього 60 с.
+      timeout: const Duration(seconds: 70),
+    );
+    final questions = switch (_decode(response)) {
+      {'questions': final List<Object?> items} => [
+        for (final item in items) ?QuizQuestion.tryParse(item),
+      ],
+      _ => const <QuizQuestion>[],
+    };
+    if (questions.isEmpty) throw const ApiException('assistant_failed');
+    return questions;
+  }
+
   /// Байти, а не текст: так зберігається позначка кодування для Excel.
   Future<Uint8List> downloadCsv(
     String url,
@@ -359,6 +423,7 @@ class ApiClient {
     String url, {
     String? token,
     Map<String, Object>? body,
+    Duration timeout = const Duration(seconds: 10),
   }) async {
     final request = http.Request(method, Uri.parse(url));
     if (token != null) request.headers['authorization'] = 'Bearer $token';
@@ -372,7 +437,7 @@ class ApiClient {
       response = await _client
           .send(request)
           .then(http.Response.fromStream)
-          .timeout(const Duration(seconds: 10));
+          .timeout(timeout);
     } on TimeoutException {
       throw const ApiException('server_unavailable');
     } on http.ClientException {

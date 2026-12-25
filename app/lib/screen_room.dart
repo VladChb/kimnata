@@ -1,5 +1,7 @@
 import 'hosted_room.dart';
 import 'poll.dart';
+import 'wheel_spin.dart';
+import 'word_cloud.dart';
 
 /// Рядок рейтингу.
 typedef RankedName = ({String name, int score, int place});
@@ -50,6 +52,8 @@ sealed class ScreenRoom {
     {'activity': 'poll'} => ScreenPoll.tryParse(json),
     {'activity': 'board'} => ScreenBoard.tryParse(json),
     {'activity': 'drawing'} => ScreenDrawing.tryParse(json),
+    {'activity': 'words'} => ScreenWords.tryParse(json),
+    {'activity': 'wheel'} => ScreenWheel.tryParse(json),
     _ => null,
   };
 
@@ -114,6 +118,80 @@ class ScreenDrawing extends ScreenRoom {
         phase: phase,
         round: parseDrawingRound(round),
         top: parseRanking(json['top']),
+      );
+    }
+    return null;
+  }
+}
+
+class ScreenWords extends ScreenRoom {
+  const ScreenWords({
+    required super.code,
+    required super.people,
+    required this.topic,
+    required this.isOpen,
+    required this.words,
+  });
+
+  final String topic;
+  final bool isOpen;
+
+  /// Найчастіші перші.
+  final List<CloudWord> words;
+
+  @override
+  String get title => topic;
+
+  static ScreenWords? tryParse(Object? json) {
+    if (json
+        case {
+          'code': final String code,
+          'people': final List<Object?> people,
+          'topic': final String topic,
+          'isOpen': final bool isOpen,
+          'words': final Object? words,
+        }
+        when code.length == 6) {
+      return ScreenWords(
+        code: code,
+        people: ScreenRoom._parsePeople(people),
+        topic: topic,
+        isOpen: isOpen,
+        words: parseWords(words),
+      );
+    }
+    return null;
+  }
+}
+
+class ScreenWheel extends ScreenRoom {
+  const ScreenWheel({
+    required super.code,
+    required super.people,
+    required this.items,
+    required this.spin,
+  });
+
+  final List<String> items;
+  final WheelSpin? spin;
+
+  @override
+  String get title => 'Колесо вибору';
+
+  static ScreenWheel? tryParse(Object? json) {
+    if (json
+        case {
+          'code': final String code,
+          'people': final List<Object?> people,
+          'items': final List<Object?> items,
+          'spin': final Object? spin,
+        }
+        when code.length == 6) {
+      return ScreenWheel(
+        code: code,
+        people: ScreenRoom._parsePeople(people),
+        items: items.whereType<String>().toList(),
+        spin: WheelSpin.tryParse(spin),
       );
     }
     return null;

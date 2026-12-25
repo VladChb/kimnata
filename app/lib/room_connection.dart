@@ -15,6 +15,7 @@ import 'screen_room.dart';
 import 'screen_widget.dart';
 import 'system_controller.dart';
 import 'template_run.dart';
+import 'weather.dart';
 
 enum DeviceRole { controller, pc }
 
@@ -229,6 +230,37 @@ class RoomConnection extends ChangeNotifier {
       'text': text,
       'options': options,
     });
+  }
+
+  /// Прибирає слово з хмари. Повертає null у разі успіху або код помилки.
+  Future<String?> removeWord(String id, String text) async {
+    if (!isOnline) return 'server_unavailable';
+    return _request('words:remove', {'sessionId': id, 'text': text});
+  }
+
+  /// Працює на пристрої: погода для віджета. Повертає погоду або код помилки.
+  Future<WeatherReply> loadWeather(String city) async {
+    if (!isOnline) return (weather: null, error: 'server_unavailable');
+    final Object? reply;
+    try {
+      reply = await _socket
+          .emitWithAckAsync('weather:get', {'city': city})
+          // Сервер сам чекає на сервіс погоди до 8 секунд.
+          .timeout(const Duration(seconds: 10));
+    } on TimeoutException {
+      return (weather: null, error: 'timeout');
+    }
+    return switch (reply) {
+      {'ok': true, 'weather': final Object? json} => (
+        weather: Weather.tryParse(json),
+        error: null,
+      ),
+      {'ok': false, 'error': final String error} => (
+        weather: null,
+        error: error,
+      ),
+      _ => (weather: null, error: 'invalid_reply'),
+    };
   }
 
   /// Події дошки. Повертають null у разі успіху або код помилки.

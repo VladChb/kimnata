@@ -4,6 +4,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../platform.dart';
 import '../screen_widget.dart';
+import '../weather.dart';
+import 'calendar_view.dart';
+import 'weather_view.dart';
 
 /// Час годинника, наприклад «09:05».
 String clockText(DateTime now) => '${_two(now.hour)}:${_two(now.minute)}';
@@ -24,12 +27,20 @@ String _two(int value) => value.toString().padLeft(2, '0');
 
 /// Малює віджет на всю доступну площу.
 class WidgetView extends StatefulWidget {
-  const WidgetView({super.key, required this.widget, this.photoPath});
+  const WidgetView({
+    super.key,
+    required this.widget,
+    this.photoPath,
+    this.loadWeather,
+  });
 
   final ScreenWidget widget;
 
   /// Шлях до зображення для PhotoWidget.
   final String? photoPath;
+
+  /// Для WeatherWidget. null у попередньому перегляді на пульті.
+  final LoadWeather? loadWeather;
 
   @override
   State<WidgetView> createState() => _WidgetViewState();
@@ -62,7 +73,9 @@ class _WidgetViewState extends State<WidgetView> {
   String _currentText() => switch (widget.widget) {
     ClockWidget() => clockText(DateTime.now()),
     TimerWidget(:final seconds) => timerText(seconds, _elapsed.elapsed),
-    PhotoWidget() => '',
+    // Опівночі текст зміниться, і календар перемалюється.
+    CalendarWidget() => '${DateUtils.dateOnly(DateTime.now())}',
+    WeatherWidget() || PhotoWidget() => '',
   };
 
   @override
@@ -84,6 +97,16 @@ class _WidgetViewState extends State<WidgetView> {
           child: switch (widget.widget) {
             ClockWidget(:final color) ||
             TimerWidget(:final color) => _buildText(color),
+            CalendarWidget(:final color) => CalendarView(
+              today: DateTime.now(),
+              color: rgb(color),
+              background: rgb(background),
+            ),
+            WeatherWidget(:final city, :final color) => WeatherView(
+              city: city,
+              color: rgb(color),
+              load: widget.loadWeather,
+            ),
             PhotoWidget() => _buildPhoto(),
           },
         ),

@@ -5,7 +5,7 @@ typedef PastSession = ({
   String id,
   String name,
 
-  /// quiz, poll або drawing. Спільна дошка в минулі ігри не потрапляє.
+  /// quiz, poll, drawing або words. Дошка й колесо в минулі ігри не потрапляють.
   String activity,
   DateTime createdAt,
   int participantCount,

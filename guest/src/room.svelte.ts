@@ -32,6 +32,9 @@ const errorTexts: Record<string, string> = {
   nothing_to_undo: "Скасовувати вже нічого",
   too_many_events: "Забагато дій за раз, малюйте трохи повільніше",
   wrong_guess: "Не вгадали, спробуйте ще",
+  words_closed: "Збір слів уже завершено",
+  word_removed: "Ведучий прибрав це слово, напишіть інше",
+  too_many_words: "Ви вже надіслали всі свої слова",
   forbidden: "Зараз малює інший учасник",
 };
 
@@ -121,6 +124,10 @@ export class Room {
   // Здогадка в «Вгадай малюнок». Чи правильна, вирішує сервер.
   guess(roundIndex: number, text: string): Promise<void> {
     return this.#send("drawing:guess", { roundIndex, text });
+  }
+
+  sendWord(text: string): Promise<void> {
+    return this.#send("words:send", { text });
   }
 
   // Лінію надсилаємо, не чекаючи відповіді: Socket.IO зберігає порядок подій.

@@ -1,14 +1,19 @@
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../account.dart';
 import '../api_client.dart';
 import '../error_text.dart';
+import '../file_saver.dart';
 import '../room_connection.dart';
 import '../template.dart';
 import '../template_examples.dart';
+import '../template_file.dart';
 import 'device_dialogs.dart';
 import 'room_view.dart';
 import 'template_editor_screen.dart';
+import 'template_import_screen.dart';
 import 'template_run_screen.dart';
 import 'template_schedule_screen.dart';
 
@@ -19,6 +24,8 @@ class TemplatesScreen extends StatefulWidget {
     required this.api,
     required this.session,
     required this.connection,
+    this.save = saveJsonFile,
+    this.pick = pickTemplateFile,
   });
 
   final ApiClient api;
@@ -26,6 +33,10 @@ class TemplatesScreen extends StatefulWidget {
 
   /// Звідси беремо назви ПК та їхні програми й файли.
   final RoomConnection connection;
+
+  /// У тестах замінюють системні вікна збереження й вибору файлу.
+  final Future<bool> Function(String name, Uint8List bytes) save;
+  final Future<Uint8List?> Function() pick;
 
   @override
   State<TemplatesScreen> createState() => _TemplatesScreenState();
@@ -92,6 +103,44 @@ class _TemplatesScreenState extends State<TemplatesScreen> {
     if (isSaved ?? false) await _load();
   }
 
+  void _tell(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  Future<void> _export(Template template) async {
+    final bytes = TemplateFile.encode(template, widget.connection.pcs);
+    try {
+      if (await widget.save(templateFileName(template.name), bytes)) {
+        _tell('Шаблон збережено у файл');
+      }
+    } on Exception {
+      _tell('Не вдалося записати файл');
+    }
+  }
+
+  /// Файл → вибір пристроїв → редактор. Зберігає шаблон лише людина.
+  Future<void> _import() async {
+    TemplateFile? file;
+    try {
+      final bytes = await widget.pick();
+      if (bytes == null) return;
+      file = TemplateFile.tryParse(bytes);
+    } on Exception {
+      file = null;
+    }
+    if (!mounted) return;
+    if (file == null) return _tell('Це не файл шаблону, або його пошкоджено');
+    final chosen = file;
+    final template = await Navigator.of(context).push(
+      MaterialPageRoute<Template>(
+        builder: (_) =>
+            TemplateImportScreen(file: chosen, connection: widget.connection),
+      ),
+    );
+    if (template != null && mounted) await _edit(template);
+  }
+
   Future<void> _editSchedule(Template template) async {
     final isSaved = await Navigator.of(context).push(
       MaterialPageRoute<bool>(
@@ -155,6 +204,11 @@ class _TemplatesScreenState extends State<TemplatesScreen> {
             FilledButton(
               onPressed: () => _edit(null),
               child: const Text('Створити шаблон'),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton(
+              onPressed: _import,
+              child: const Text('Відкрити з файлу'),
             ),
             const SizedBox(height: 16),
             const Text('Готові приклади'),
@@ -227,6 +281,10 @@ class _TemplatesScreenState extends State<TemplatesScreen> {
                         PopupMenuItem(
                           value: () => _copy(template.id!),
                           child: const Text('Копіювати'),
+                        ),
+                        PopupMenuItem(
+                          value: () => _export(template),
+                          child: const Text('Зберегти у файл'),
                         ),
                         PopupMenuItem(
                           value: () => _remove(template),

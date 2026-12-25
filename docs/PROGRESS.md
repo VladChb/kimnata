@@ -2,6 +2,18 @@
 
 **Поточний етап:** 6. Тестування та захист: зроблено 24.12.2026, чекає на перевірку власника. Етап 5 «Дошка й голосування» власник підтвердив 24.12.2026. Етапи 1 і 2 завершено у Windows, на Android і в Ubuntu 18.12.2026, етапи 3 і 4 власник підтвердив 18.12.2026 (в Ubuntu ще не перевірено).
 
+## Додаткові функції
+
+Власник погодив план 25.12.2026. Звіт після пунктів 1–6 і після тачпада.
+
+1. Видалення минулих ігор. **Написано, чекає на перевірку власника.**
+2. Експорт та імпорт шаблонів: `template_file.dart`, `template_import_screen.dart`. **Написано, чекає на перевірку власника.**
+3. Хмара слів: `words-room.ts`, `words_host_view.dart`, `Words.svelte`. **Написано, чекає на перевірку власника.**
+4. Колесо вибору: `wheel-room.ts`, `wheel_view.dart`, `Wheel.svelte`. **Написано, чекає на перевірку власника.**
+5. Віджети «Календар» і «Погода»: `weather.ts`, `calendar_view.dart`, `weather_view.dart`. **Написано, чекає на перевірку власника.**
+6. ШІ-помічник: `assistant.ts`, `suggest_questions_screen.dart`. **Написано. Справжню модель не викликали: ключ платний і його додає власник.**
+7. Тачпад для Windows і Ubuntu з X11: вимкнений, доки власник не дозволить його на самому ПК. Не розпочато.
+
 ## Етап 6
 
 Власник попросив робити етап цілим, без частин (24.12.2026).
@@ -78,8 +90,8 @@
 - Вхід на сервері: `server/src/auth.ts`, `server/src/password.ts`, таблиця `auth_tokens`.
 - Підключення пристрою на сервері: `server/src/pairing.ts`, `server/src/devices.ts`, таблиця `pairing_requests`. Доступ до Socket.IO перевіряє `server/src/clients.ts`. Виконання шаблонів: `server/src/template-runner.ts`, журнал: `server/src/template-runs.ts`. Розклад: `server/src/template-scheduler.ts`. Вікторини: `server/src/quizzes.ts`. Кімната: правила `server/src/quiz-room.ts`, спільне для всіх активностей `server/src/room.ts`, голосування `server/src/poll-room.ts`, вхід, події й запис у базу `server/src/sessions.ts`, роздавання сторінки `server/src/guest-page.ts`. Підсумок і CSV: `server/src/session-results.ts`. Разом 107 тестів сервера на кінець етапу 4.
 - Сторінка учасника `guest/` (Svelte, Vite): вхід `JoinForm.svelte`, питання `Question.svelte`, голосування `Poll.svelte`, дошка `Board.svelte` і `board-drawing.ts`, «Вгадай малюнок» `Drawing.svelte`, рейтинг `Ranking.svelte`, власні помилки `Mistakes.svelte`, зв'язок `room.svelte.ts`, ключ учасника `saved-key.ts`. Власних автотестів немає. `npm run dev` спершу збирає її в `guest/dist`.
-- Сервер: `docs/PROTOCOL.md`, `shared/`, `server/`. 132 автотести (24.12.2026).
-- Застосунок `app/`: ролі «Пульт» і «Цей ПК», дії `open_url` і `slides`, екрани входу, «Цей ПК» і «Додати пристрій». Список і редактор шаблонів: `templates_screen.dart`, `template_editor_screen.dart`, `template_action_screen.dart`. Запуск і журнал: `template_run.dart`, `template_run_screen.dart`. Розклад: `template_schedule_screen.dart`. Віджети: `screen_widget.dart`, `widget_view.dart`, `widget_form.dart`, повний екран: `windows_screen.dart`, `android_system_controller.dart`. Кімната: `home_screen.dart`, `room_view.dart`, пульт: `remote_screen.dart`, приклади: `template_examples.dart`. Вікторини: `quiz.dart`, `quiz_library.dart`, `quizzes_screen.dart`, `quiz_editor_screen.dart`, `quiz_question_screen.dart`. Кімната ведучого: `hosted_room.dart`, `session_start_screen.dart`, `host_screen.dart`. Великий екран: `screen_room.dart`, `big_screen_view.dart`. Підсумок: `session_summary.dart`, `summary_screen.dart`, `session_history_screen.dart`, `file_saver.dart`. Голосування: `activities_screen.dart`, `poll.dart`, `poll_form_screen.dart`, `poll_host_view.dart`, `poll_results_screen.dart`. Зміна адреси сервера: `server_address_dialog.dart`. Дошка: `board.dart`, `board_canvas.dart`, `board_host_view.dart`. «Вгадай малюнок»: `drawing_host_view.dart`, `drawing_results_screen.dart`. Платформи: `platform.dart`. Кеш: `sqlite_cache.dart`. 191 автотест (25.12.2026).
+- Сервер: `docs/PROTOCOL.md`, `shared/`, `server/`. 154 автотести (25.12.2026).
+- Застосунок `app/`: ролі «Пульт» і «Цей ПК», дії `open_url` і `slides`, екрани входу, «Цей ПК» і «Додати пристрій». Список і редактор шаблонів: `templates_screen.dart`, `template_editor_screen.dart`, `template_action_screen.dart`. Запуск і журнал: `template_run.dart`, `template_run_screen.dart`. Розклад: `template_schedule_screen.dart`. Віджети: `screen_widget.dart`, `widget_view.dart`, `widget_form.dart`, повний екран: `windows_screen.dart`, `android_system_controller.dart`. Кімната: `home_screen.dart`, `room_view.dart`, пульт: `remote_screen.dart`, приклади: `template_examples.dart`. Вікторини: `quiz.dart`, `quiz_library.dart`, `quizzes_screen.dart`, `quiz_editor_screen.dart`, `quiz_question_screen.dart`. Кімната ведучого: `hosted_room.dart`, `session_start_screen.dart`, `host_screen.dart`. Великий екран: `screen_room.dart`, `big_screen_view.dart`. Підсумок: `session_summary.dart`, `summary_screen.dart`, `session_history_screen.dart`, `file_saver.dart`. Голосування: `activities_screen.dart`, `poll.dart`, `poll_form_screen.dart`, `poll_host_view.dart`, `poll_results_screen.dart`. Зміна адреси сервера: `server_address_dialog.dart`. Дошка: `board.dart`, `board_canvas.dart`, `board_host_view.dart`. «Вгадай малюнок»: `drawing_host_view.dart`, `drawing_results_screen.dart`. Платформи: `platform.dart`. Кеш: `sqlite_cache.dart`. 214 автотестів (25.12.2026).
 - Windows і Android: власник проєкту підтвердив, що кнопка відкриває сайт і гортає слайди в PowerPoint (18.12.2026).
 - Вхід у застосунку (18.12.2026): програми для Windows і Android зібрано, вікно у Windows відкривається. На емуляторі Pixel 7 перевірено реєстрацію, збереження входу після перезапуску, вихід (токен зникає з бази) і неправильний пароль. Власник підтвердив вхід у Windows і на телефоні (18.12.2026). У Linux ще не перевірено.
 - Linux: написано `LinuxSystemController` і тести з імітацією запуску програм.
@@ -111,8 +123,8 @@ Node.js 24, Flutter 3.50.3 у `D:\flutter`, Visual Studio Community 2026 Insider
 ## Наступний крок
 
 1. Власник перевіряє етап 6: вимірювання у Wi-Fi, резервний ноутбук без інтернету, репетиція за `docs/DEMO.md`.
-2. Git зник із `E:\col\Git` (24.12.2026): без нього немає комітів, а Flutter пише попередження. Перевстановити Git.
-3. В Ubuntu: `npm run migrate` (міграції 0006–0012), `npm ci` і перевірка віджета на весь екран. Вікно там виводить наперед `xdotool`, у Wayland це може не спрацювати.
+2. Git зник із `E:\col\Git` (24.12.2026). Коміти робимо копією Git із Visual Studio, але власникові варто перевстановити Git. Репозиторій: https://github.com/VladChb/kimnata
+3. В Ubuntu: `npm run migrate` (міграції 0006–0013), `npm ci` і перевірка віджета на весь екран. Вікно там виводить наперед `xdotool`, у Wayland це може не спрацювати.
 4. Шрифт Rubik (SPEC §10) підключено 25.12.2026 в застосунку й на сторінці учасника, власник перевіряє вигляд.
 5. Застосунок для браузера зроблено 24.12.2026, власник перевіряє з телефона й ПК за адресою `http://АДРЕСА:3000/app/`.
 6. Локальний кеш SQLite зроблено 25.12.2026, власник перевіряє: зупинити сервер, перезапустити застосунок і побачити шаблони й вікторини.
@@ -158,7 +170,6 @@ Node.js 24, Flutter 3.50.3 у `D:\flutter`, Visual Studio Community 2026 Insider
 
 Ідеї поза поточним обсягом.
 
-- Видалення минулих ігор: зараз імена учасників і результати лишаються в базі, доки існує обліковий запис.
 - Пробудження ПК через Wake-on-LAN: телефон надсилає в локальну мережу спеціальний пакет. Потрібен кабель у вбудованому порту Realtek; увімкнення після повного вимкнення залежить від BIOS. На ПК власника не перевірено.
 - Телефон як тачпад: рух пальця рухає мишку ПК, дотик клацає, без картинки екрана. Потребує окремого рішення про безпеку: мишкою можна зробити на ПК будь-що, а не лише дії з дозволеного переліку. У Wayland може не працювати.
 - Перегляд екрана ПК на телефоні специфікація прямо виносить за межі роботи.

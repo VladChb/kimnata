@@ -74,7 +74,7 @@ class MainActivity : FlutterActivity() {
 
     private companion object {
         const val SAVE_REQUEST = 1
-        // Застосунок зберігає лише таблиці CSV і малюнки дошки.
-        val SAVE_TYPES = setOf("text/csv", "image/png")
+        // Застосунок зберігає лише таблиці CSV, малюнки дошки й шаблони.
+        val SAVE_TYPES = setOf("text/csv", "image/png", "application/json")
     }
 }

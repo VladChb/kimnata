@@ -1,15 +1,18 @@
 import { networkInterfaces } from "node:os";
 import { fileURLToPath } from "node:url";
 import { buildApp } from "./app.ts";
+import { createAssistant } from "./assistant.ts";
 import { createPool } from "./db.ts";
 
 const port = Number(process.env["PORT"] ?? 3000);
+const assistantKey = process.env["ANTHROPIC_API_KEY"];
 const db = createPool(process.env["DATABASE_URL"]);
 const app = buildApp({
   db,
   scheduleTimeZone: process.env["TIME_ZONE"] ?? "Europe/Kyiv",
   guestPage: fileURLToPath(new URL("../../guest/dist", import.meta.url)),
   webApp: fileURLToPath(new URL("../../app/build/web", import.meta.url)),
+  suggestQuestions: assistantKey ? createAssistant(assistantKey) : undefined,
 });
 
 // 0.0.0.0 означає «слухати всі мережі», інакше телефон не підключиться.
